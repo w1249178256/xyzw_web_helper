@@ -1,4 +1,4 @@
-# Logs
+﻿# Logs
 logs
 *.log
 npm-debug.log*
@@ -139,3 +139,13 @@ dist
 !desktop/README.md
 .env.docker
 public/accounts_backup.json
+.github
+*.bat
+*.exe
+node_modules/
+dist.zip
+*.bin
+bin/
+server/config.json
+
+src-tauri/

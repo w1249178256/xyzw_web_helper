@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <!-- BIN 批量导入 -->
   <NForm
     label-placement="top"
@@ -657,7 +657,8 @@ onBeforeUnmount(() => {
 }
 </style>
 
-<route lang="json">
+/* BIN文件管理方式样式 */
+.mode-selection {
 {
   "name": "/TokenImport/singlebin",
   "path": "/TokenImport/singlebin"
