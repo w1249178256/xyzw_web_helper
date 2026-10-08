@@ -163,9 +163,11 @@
 
 <script setup>
 import { CloudUpload } from "@vicons/ionicons5";
+
 import {
   NAlert,
   NButton,
+  NIcon,
   NCollapse,
   NCollapseItem,
   NForm,
@@ -659,8 +661,74 @@ onBeforeUnmount(() => {
 
 /* BIN文件管理方式样式 */
 .mode-selection {
-{
-  "name": "/TokenImport/singlebin",
-  "path": "/TokenImport/singlebin"
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 80%;
 }
-</route>
+
+.mode-option {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: #fff;
+
+  &:hover {
+    border-color: #667eea;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.15);
+  }
+
+  &.active {
+    border-color: #667eea;
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+    box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.2);
+
+    .mode-description {
+      color: #667eea;
+    }
+  }
+}
+
+.mode-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1d2129;
+}
+
+.mode-description {
+  font-size: 13px;
+  color: #86909c;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+/* 深色主题适配 */
+[data-theme="dark"] .mode-option {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+
+  &:hover {
+    border-color: #667eea;
+  }
+
+  &.active {
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+  }
+}
+
+[data-theme="dark"] .mode-title {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .mode-description {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+[data-theme="dark"] .mode-option.active .mode-description {
+  color: #a5b4fc;
+}
+</style>
