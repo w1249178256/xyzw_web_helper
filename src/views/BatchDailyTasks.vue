@@ -3059,6 +3059,7 @@ import {
 } from "vue";
 import { $emit } from "@/stores/events/index.ts";
 import { gameTokens, tokenGroups, useTokenStore } from "@/stores/tokenStore";
+import { apexScheduleMap } from "@/utils/apexStageMap";
 // Import batch task modules
 import {
   addTaskSaveLog,
@@ -3229,62 +3230,71 @@ const isWeirdTowerActivityOpen = computed(() => {
   return true;
 });
 
-// 获取本月第四个周日的日期
-const getFourthSundayOfMonth = () => {
+/**
+ * 月赛（ApexStage 10 决赛）赛程。
+ *
+ * 以前这里是硬编码「每月第四个周日 00:00-19:55」，但月赛实际按赛程表走：
+ * ApexScheduleConf 里 stage=10 的记录带 date/endDate，决赛日就是 endDate，
+ * lockTime 是竞猜锁盘时间（68400s = 19:00），助威实际截止是开赛前 5 分钟（19:55）。
+ * 2026-11 的决赛是 11/29（当月第 5 个周日），旧规则只认 11/22，导致按钮点不了。
+ */
+const warGuessSchedule = computed(() => {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())}`;
+  return (
+    Object.values(apexScheduleMap).find(
+      (item) =>
+        Number(item.stage) === 10 && String(item.endDate || "") === today,
+    ) || null
+  );
+});
 
-  // 当月第一天
-  const firstDay = new Date(year, month, 1);
-  const dayOfWeek = firstDay.getDay(); // 0-6
-
-  // 计算第一个周日的日期 (1号是周日则为1，否则为 1 + 7 - dayOfWeek)
-  let firstSundayDate = 1 + ((7 - dayOfWeek) % 7);
-
-  // 仅针对2026年3月进行特殊处理
-  if (year === 2026 && month === 2 && dayOfWeek === 0) {
-    firstSundayDate = 8;
-  }
-
-  // 第四个周日 = 第一个周日 + 21天
-  return new Date(year, month, firstSundayDate + 21);
+/**
+ * 助威截止时间（当天秒数）。
+ * 游戏内倒计时显示到开赛前 5 分钟（fightTime 20:00 → 19:55 截止），
+ * 不是 lockTime 19:00（那是竞猜锁盘时间）。
+ */
+const warGuessCloseSeconds = (schedule) => {
+  const fight = Number(schedule?.fightTime);
+  if (Number.isFinite(fight) && fight > 300) return fight - 300;
+  return 19 * 3600 + 55 * 60; // 兜底 19:55
 };
 
 const isWarGuessActivityOpen = computed(() => {
+  const schedule = warGuessSchedule.value;
+  if (!schedule) return false;
   const now = new Date();
-
-  // 手动修正：2026年3月1日开放
-  if (
-    now.getFullYear() === 2026 &&
-    now.getMonth() === 2 &&
-    now.getDate() === 1
-  ) {
-    const hour = now.getHours();
-    const minute = now.getMinutes();
-    if (hour < 19 || (hour === 19 && minute <= 55)) return true;
-  }
-
-  const fourthSunday = getFourthSundayOfMonth();
-
-  // 检查是否是今天
-  if (now.getDate() !== fourthSunday.getDate()) return false;
-
-  // 检查时间 00:00 - 19:55
-  const hour = now.getHours();
-  const minute = now.getMinutes();
-  if (hour > 19 || (hour === 19 && minute > 55)) return false;
-
-  return true;
+  const seconds =
+    now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  return seconds < warGuessCloseSeconds(schedule);
 });
 
 const warGuessActivityTip = computed(() => {
   if (isWarGuessActivityOpen.value) return "";
-
-  const fourthSunday = getFourthSundayOfMonth();
-  const month = fourthSunday.getMonth() + 1;
-  const date = fourthSunday.getDate();
-  return `月赛助威仅在每月第四个周日 (${month}月${date}日) 00:00-19:55 开放`;
+  const schedule = warGuessSchedule.value;
+  if (schedule) {
+    const close = warGuessCloseSeconds(schedule);
+    const hh = String(Math.floor(close / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((close % 3600) / 60)).padStart(2, "0");
+    return `月赛助威已截止（${schedule.endDate} ${hh}:${mm}）`;
+  }
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())}`;
+  const next = Object.values(apexScheduleMap)
+    .filter(
+      (item) =>
+        Number(item.stage) === 10 &&
+        item.endDate &&
+        String(item.endDate) > today,
+    )
+    .sort((a, b) => String(a.endDate).localeCompare(String(b.endDate)))[0];
+  if (!next) return "当前没有月赛赛程，暂时无法助威";
+  const close = warGuessCloseSeconds(next);
+  const hh = String(Math.floor(close / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((close % 3600) / 60)).padStart(2, "0");
+  return `月赛助威仅在决赛日 ${next.endDate} ${hh}:${mm} 前开放`;
 });
 
 const selectedTokens = ref([]);
