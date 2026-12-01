@@ -1,0 +1,65 @@
+name: Build Android APK
+
+# 在 GitHub 云端把 Web 版打包成可直接安装的 APK（无需本地安装 Android SDK）
+# 用法：Actions → Build Android APK → Run workflow，跑完在 Artifacts 里下载 yangwang-apk
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: "Android 包名（反向域名）"
+        required: false
+        default: "com.yangyang.wang"
+      app_name:
+        description: "App 显示名称"
+        required: false
+        default: "洋洋之王"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建 Web 产物
+        run: pnpm build
+
+      - name: 安装 Capacitor
+        run: npm i -D @capacitor/cli@6 @capacitor/core@6 @capacitor/android@6
+
+      - name: 初始化 Capacitor 工程
+        run: |
+          npx cap init "${{ github.event.inputs.app_name }}" "${{ github.event.inputs.app_id }}" --web-dir dist
+          npx cap add android
+          npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 编译 Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yangwang-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
