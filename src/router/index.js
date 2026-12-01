@@ -16,23 +16,6 @@ const my_routes = [
     },
   },
   {
-    path: "/tokens",
-    name: "TokenImport",
-    component: () => import("@/views/TokenImport/TokenImport.vue"),
-    meta: {
-      title: "Token管理",
-      requiresToken: false,
-    },
-    props: (route) => ({
-      token: route.query.token,
-      name: route.query.name,
-      server: route.query.server,
-      wsUrl: route.query.wsUrl,
-      api: route.query.api,
-      auto: route.query.auto === "true",
-    }),
-  },
-  {
     path: "/game",
     name: "GamePlayer",
     component: () => import("@/views/GamePlayer.vue"),
@@ -59,11 +42,32 @@ const my_routes = [
     component: () => import("@/layout/DefaultLayout.vue"),
     children: [
       {
+        path: "",
+        redirect: "/admin/dashboard",
+      },
+      {
+        path: "/tokens",
+        name: "TokenImport",
+        component: () => import("@/views/TokenImport/TokenImport.vue"),
+        meta: {
+          title: "账号",
+          requiresToken: false,
+        },
+        props: (route) => ({
+          token: route.query.token,
+          name: route.query.name,
+          server: route.query.server,
+          wsUrl: route.query.wsUrl,
+          api: route.query.api,
+          auto: route.query.auto === "true",
+        }),
+      },
+      {
         path: "dashboard",
         name: "Dashboard",
         component: () => import("@/views/Dashboard.vue"),
         meta: {
-          title: "控制台",
+          title: "首页",
           requiresToken: true,
         },
       },
@@ -100,6 +104,16 @@ const my_routes = [
         component: () => import("@/views/Profile.vue"),
         meta: {
           title: "个人设置",
+          requiresToken: true,
+        },
+      },
+      // Full backup / restore page (export or import all accounts + config).
+      {
+        path: "backup",
+        name: "BackupRestore",
+        component: () => import("@/views/BackupRestore.vue"),
+        meta: {
+          title: "备份恢复",
           requiresToken: true,
         },
       },
@@ -189,8 +203,8 @@ router.beforeEach((to, from, next) => {
 
   // 设置页面标题
   document.title = to.meta.title
-    ? `${to.meta.title} - XYZW 游戏管理系统`
-    : "XYZW 游戏管理系统";
+    ? `${to.meta.title} - 洋洋之王`
+    : "洋洋之王 · 游戏助手";
   if (to.name === "LegionWar" && !isNowInLegionWarTime()) {
     next("/admin/dashboard");
     return;

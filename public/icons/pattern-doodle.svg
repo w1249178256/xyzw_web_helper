@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <rect width="200" height="200" fill="none"/>
+  <g fill="none" stroke="#FFCEC5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 小星星 -->
+    <path d="M30 30l4 9 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1z" stroke-width="2.4"/>
+    <path d="M150 148l3.4 7.6 7.6.8-6 5 1.8 7.6-6.8-3.4-6.8 3.4 1.8-7.6-6-5 7.6-.8z" stroke-width="2.2"/>
+    <!-- 小爱心 -->
+    <path d="M92 26c4-6 12-4 12 3 0 5-5 8-12 12-7-4-12-7-12-12 0-7 8-9 12-3z" stroke-width="2.4"/>
+    <path d="M172 60c3-4 8-3 8 2 0 3.5-3 5.5-8 8-4.5-2.5-8-4.5-8-8 0-5 5-6 8-2z" stroke-width="2"/>
+    <!-- 小鱼 -->
+    <path d="M24 96c10-8 26-8 36 0-10 8-26 8-36 0z" stroke-width="2.2"/>
+    <path d="M60 96l10-6v12z" stroke-width="2.2"/>
+    <circle cx="38" cy="93" r="1.8" fill="#FFCEC5"/>
+    <!-- 鱼骨头 -->
+    <path d="M112 128h30M116 122v12M124 122v12M134 122v12" stroke-width="2"/>
+    <path d="M112 128l-6-6M112 128l-6 6M142 128l6-6M142 128l6 6" stroke-width="2"/>
+    <!-- 小圆点 -->
+    <circle cx="66" cy="64" r="3.2" fill="#FFCEC5"/>
+    <circle cx="120" cy="92" r="2.8" fill="#FFDED7"/>
+    <circle cx="24" cy="160" r="3" fill="#FFDED7"/>
+    <circle cx="188" cy="30" r="2.6" fill="#FFCEC5"/>
+    <!-- 蜡笔涂抹 -->
+    <path d="M70 168c8-6 18-4 26 2-6 2-14 0-20-4" stroke-width="3" opacity=".55"/>
+    <path d="M150 108c6-4 14-4 20 0" stroke-width="2.6" opacity=".5"/>
+  </g>
+  <!-- 小爪印 -->
+  <g fill="#FFCEC5" opacity=".8">
+    <ellipse cx="104" cy="62" rx="4" ry="3.2"/>
+    <circle cx="97" cy="55" r="1.8"/><circle cx="104" cy="52" r="1.8"/><circle cx="111" cy="55" r="1.8"/>
+  </g>
+</svg>

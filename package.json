@@ -38,6 +38,9 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^6.7.3",
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@iconify-json/mdi": "^1.2.3",
     "@intlify/unplugin-vue-i18n": "^6.0.8",
     "@types/crypto-js": "^4.2.2",
@@ -46,6 +49,7 @@
     "@vue/tsconfig": "^0.8.1",
     "eslint": "^9.39.3",
     "eslint-config-prettier": "^10.1.8",
+    "fake-indexeddb": "6.2.8",
     "jiti": "^2.6.1",
     "prettier": "^3.9.9",
     "sass": "^1.93.2",

@@ -1,0 +1,32 @@
+{
+  "name": "洋洋之王 · 游戏助手",
+  "short_name": "洋洋之王",
+  "description": "账号管理、日常任务、批量推关一体化的游戏助手",
+  "start_url": "/admin/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff4f1",
+  "theme_color": "#f0433b",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icons/app-icon-192.webp",
+      "sizes": "192x192",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-maskable-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "maskable"
+    }
+  ]
+}

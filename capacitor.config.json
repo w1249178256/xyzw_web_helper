@@ -1,0 +1,7 @@
+{
+  "appId": "com.yangyang.wang",
+  "appName": "洋洋之王",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": true }
+}

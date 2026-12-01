@@ -1,0 +1,1972 @@
+/* ==========================================================================
+   mobile-app.scss — 把 Web 控制台改造成「手机 App」观感
+   设计语言：类 iOS 分组卡片 / 大圆角 / 触控优先 / 顶部栏 + 底部标签栏
+   ========================================================================== */
+
+:root {
+  /* App 基础色板 */
+  --app-bg: #fff4f1;
+  --app-surface: #ffffff;
+  --app-surface-2: #fff1ec;
+  --app-surface-3: #ffe4dc;
+  --app-text: #33211d;
+  --app-text-2: #83625b;
+  --app-text-3: #b49089;
+  --app-separator: rgba(120, 60, 45, 0.1);
+  --app-separator-strong: rgba(120, 60, 45, 0.18);
+  --app-accent-solid: #f0433b;
+  --app-accent-soft: rgba(240, 67, 59, 0.12);
+  --app-accent-gradient: linear-gradient(
+    135deg,
+    #ff8a5c 0%,
+    #f0433b 52%,
+    #d32b32 100%
+  );
+  --app-radius: 18px;
+  --app-shadow-card: 0 1px 2px rgba(16, 20, 40, 0.04),
+    0 10px 26px -14px rgba(16, 20, 40, 0.14);
+  --app-shadow-float: 0 14px 34px -12px rgba(16, 20, 40, 0.3);
+
+  /* 兼容旧页面里使用的变量（此前 variables.scss 未被引入） */
+  --primary-color: #f0433b;
+  --primary-color-hover: #d93630;
+  --primary-color-light: rgba(240, 67, 59, 0.1);
+  --secondary-color: #ff8a5c;
+  --success-color: #19a974;
+  --warning-color: #f5a623;
+  --error-color: #e5484d;
+
+  --text-primary: var(--app-text);
+  --text-secondary: var(--app-text-2);
+  --text-tertiary: var(--app-text-3);
+  --text-disabled: #b9bfc9;
+
+  --bg-primary: var(--app-surface);
+  --bg-secondary: var(--app-bg);
+  --bg-tertiary: var(--app-surface-2);
+  --bg-overlay: rgba(0, 0, 0, 0.45);
+
+  --border-light: var(--app-separator);
+  --border-medium: var(--app-separator-strong);
+  --border-dark: #8b929e;
+
+  --shadow-light: 0 1px 2px rgba(16, 20, 40, 0.05);
+  --shadow-medium: var(--app-shadow-card);
+  --shadow-heavy: 0 18px 40px -16px rgba(16, 20, 40, 0.28);
+
+  --border-radius-small: 10px;
+  --border-radius-medium: 14px;
+  --border-radius-large: 18px;
+  --border-radius-xl: 22px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 24px;
+  --font-size-3xl: 28px;
+
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.55;
+  --line-height-relaxed: 1.75;
+
+  --transition-fast: 0.16s ease;
+  --transition-normal: 0.25s ease;
+  --transition-slow: 0.4s ease;
+
+  --z-dropdown: 1000;
+  --z-sticky: 1020;
+  --z-fixed: 1030;
+  --z-modal-backdrop: 1040;
+  --z-modal: 1050;
+  --z-popover: 1060;
+  --z-tooltip: 1070;
+  --z-toast: 1080;
+
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --app-bg: #1a100e;
+  --app-surface: #241816;
+  --app-surface-2: #2e1f1c;
+  --app-surface-3: #3a2723;
+  --app-text: #f3f5f9;
+  --app-text-2: #a9b0bd;
+  --app-text-3: #7b828f;
+  --app-separator: rgba(255, 255, 255, 0.1);
+  --app-separator-strong: rgba(255, 255, 255, 0.2);
+  --app-accent-solid: #ff7a63;
+  --app-accent-soft: rgba(255, 122, 99, 0.18);
+  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --app-shadow-float: 0 14px 34px -12px rgba(0, 0, 0, 0.7);
+
+  --primary-color: #8b9bff;
+  --primary-color-hover: #a2afff;
+  --primary-color-light: rgba(139, 155, 255, 0.16);
+
+  --text-primary: var(--app-text);
+  --text-secondary: var(--app-text-2);
+  --text-tertiary: var(--app-text-3);
+  --bg-primary: var(--app-surface);
+  --bg-secondary: var(--app-bg);
+  --bg-tertiary: var(--app-surface-2);
+  --border-light: var(--app-separator);
+  --border-medium: var(--app-separator-strong);
+
+  color-scheme: dark;
+}
+
+/* ===== 基础排版 ===== */
+html,
+body {
+  background: var(--app-bg) !important;
+  color: var(--app-text);
+  height: 100%;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  background: transparent !important;
+  min-height: 100dvh;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+button,
+.n-button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* 滚动容器惯性滚动 */
+.app-content,
+.n-drawer-body-content-wrapper,
+.n-modal .n-card__content,
+.arco-card-body {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ==========================================================================
+   页面通用容器：卡片化、留白、标题层级
+   ========================================================================== */
+
+/* naive-ui / arco 卡片 → App 卡片 */
+.n-card,
+.arco-card {
+  border-radius: var(--app-radius) !important;
+  background: var(--app-surface) !important;
+  border: 0.5px solid var(--app-separator) !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+.n-card > .n-card-header {
+  padding: 14px 16px 6px !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  border-bottom: none !important;
+}
+
+.n-card > .n-card__content,
+.arco-card-body {
+  padding: 14px 16px !important;
+}
+
+.n-card > .n-card__footer {
+  padding: 10px 16px 14px !important;
+  border-top: 0.5px solid var(--app-separator) !important;
+}
+
+/* 分开的卡片之间留出呼吸感 */
+.n-card + .n-card,
+.arco-card + .arco-card {
+  margin-top: 12px;
+}
+
+/* 标题 */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.2px;
+  color: var(--app-text);
+}
+
+/* 大标题页头统一变小、左对齐 */
+.page-header h1,
+.profile-page .page-header h1,
+.dashboard-page .page-header h1 {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+}
+
+.page-header p,
+.profile-page .page-header p {
+  font-size: 13px !important;
+  color: var(--app-text-2) !important;
+}
+
+/* 页面小节标题 */
+.section-title,
+.section-header h2,
+h2.section-title {
+  font-size: 17px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.2px;
+}
+
+/* ==========================================================================
+   控件：44px 触控目标、圆角、按下反馈
+   ========================================================================== */
+
+.n-button {
+  border-radius: 12px !important;
+  font-weight: 500;
+  transition:
+    transform 0.12s ease,
+    filter 0.15s ease;
+}
+
+.n-button:not(.n-button--disabled):active {
+  transform: scale(0.97);
+  filter: brightness(0.96);
+}
+
+.n-button--size-medium {
+  min-height: 40px !important;
+  padding: 0 16px !important;
+ }
+
+.n-button--size-small {
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+  border-radius: 10px !important;
+}
+
+.n-button--size-large {
+  min-height: 46px !important;
+  border-radius: 14px !important;
+}
+
+.n-button--primary-type:not(.n-button--ghost) {
+  background: var(--app-accent-gradient) !important;
+  border: none !important;
+  color: #fff !important;
+}
+
+.arco-btn {
+  border-radius: 12px !important;
+}
+
+.arco-btn-size-medium {
+  height: 40px !important;
+  line-height: 40px !important;
+}
+
+/* 输入框 */
+.n-input,
+.n-input .n-input__border,
+.n-input .n-input__state-border {
+  border-radius: 12px !important;
+}
+
+.n-input--size-medium .n-input__input-el,
+.n-input--size-medium .n-input__textarea-el {
+  min-height: 42px !important;
+  font-size: 15px !important;
+}
+
+.n-input .n-input__border {
+  border: 1px solid var(--app-separator-strong) !important;
+}
+
+.n-input:not(.n-input--disabled):focus-within .n-input__border {
+  border-color: var(--app-accent-solid) !important;
+}
+
+.arco-input,
+.arco-input-inner-wrapper,
+.arco-select-view,
+.arco-textarea {
+  border-radius: 12px !important;
+  font-size: 15px !important;
+}
+
+.arco-input-size-medium {
+  height: 42px !important;
+}
+
+/* 单选按钮组 → 分段控件 */
+.n-radio-group .n-radio-button {
+  --n-height: 34px !important;
+  border: none !important;
+}
+
+.n-radio-group .n-radio-button .n-radio-button__state-border {
+  border: 1px solid var(--app-separator-strong) !important;
+  border-radius: 10px !important;
+}
+
+.n-radio-group .n-radio-button--checked .n-radio-button__state-border {
+  background: var(--app-accent-soft) !important;
+  border-color: var(--app-accent-solid) !important;
+}
+
+.n-radio-group .n-radio-button--checked .n-radio-button__label {
+  color: var(--app-accent-solid) !important;
+  font-weight: 600;
+}
+
+/* 开关、标签 */
+.n-switch {
+  --n-rail-height: 22px;
+}
+
+.n-tag {
+  border-radius: 8px !important;
+  font-size: 12px !important;
+}
+
+/* 下拉/弹层 —— 也做圆角化 */
+.n-popover,
+.n-dropdown,
+.n-select-menu,
+.n-dialog {
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   弹窗 → 移动端底部弹层
+   ========================================================================== */
+@media (max-width: 640px) {
+  .n-modal {
+    margin-top: auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    border-radius: 20px 20px 0 0 !important;
+    overflow: hidden;
+  }
+
+  .n-modal .n-card {
+    border-radius: 20px 20px 0 0 !important;
+    max-height: 88dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .n-modal .n-card__content {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* arco modal 同样贴底 */
+  .arco-modal {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+    max-height: 88dvh;
+    overflow: auto;
+  }
+
+  .arco-modal-wrapper {
+    display: block !important;
+  }
+
+  .n-drawer--bottom-placement {
+    border-radius: 20px 20px 0 0;
+  }
+
+  .n-dialog {
+    width: calc(100% - 40px) !important;
+  }
+}
+
+/* ==========================================================================
+   各页面适配
+   ========================================================================== */
+
+/* ---- 控制台 Dashboard ---- */
+.dashboard-page {
+  padding: 12px 12px 0 !important;
+}
+
+.dashboard-page .dashboard-main,
+.dashboard-page .main-container {
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+.dashboard-page .welcome-section {
+  border-radius: var(--app-radius) !important;
+  background: var(--app-accent-gradient) !important;
+  padding: 20px 18px !important;
+  margin-bottom: 16px !important;
+  box-shadow: var(--app-shadow-card);
+}
+
+.dashboard-page .welcome-section h1 {
+  font-size: 20px !important;
+  line-height: 1.35 !important;
+  color: #fff !important;
+}
+
+.dashboard-page .welcome-section p {
+  font-size: 13px !important;
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+
+.dashboard-page .welcome-actions {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px !important;
+  margin-top: 14px;
+}
+
+.dashboard-page .welcome-actions .n-button {
+  width: 100% !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #fff !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.34) !important;
+  backdrop-filter: blur(6px);
+}
+
+.dashboard-page .welcome-actions .n-button--primary-type {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #c02b22 !important;
+  border: none !important;
+  font-weight: 600;
+}
+
+.dashboard-page .section-title {
+  margin: 4px 2px 10px !important;
+}
+
+.dashboard-page .actions-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+.dashboard-page .action-card {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding: 14px 16px !important;
+  border-radius: var(--app-radius) !important;
+  background: var(--app-surface) !important;
+  border: 0.5px solid var(--app-separator) !important;
+  box-shadow: none !important;
+  min-height: 68px;
+  transition: transform 0.14s ease, background 0.15s ease;
+}
+
+.dashboard-page .action-card:active {
+  transform: scale(0.98);
+  background: var(--app-surface-2) !important;
+}
+
+.dashboard-page .action-card h3 {
+  font-size: 15px !important;
+  margin: 0 0 2px !important;
+  color: var(--app-text) !important;
+}
+
+.dashboard-page .action-card p {
+  font-size: 12px !important;
+  color: var(--app-text-2) !important;
+  margin: 0 !important;
+}
+
+.dashboard-page .action-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 13px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-solid);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.dashboard-page .action-content {
+  padding: 0 !important;
+}
+
+/* ---- 游戏功能 GameFeatures ---- */
+.game-features-page,
+.game-features-container {
+  padding: 12px !important;
+  max-width: 100% !important;
+}
+
+/* ---- 个人设置 Profile ---- */
+.profile-page {
+  padding: 16px 12px 0 !important;
+}
+
+.profile-page .container {
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+.profile-page .page-header {
+  text-align: left !important;
+  padding: 4px 2px 12px !important;
+}
+
+.profile-page h2 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  color: var(--app-text-2) !important;
+  margin: 18px 2px 8px !important;
+  text-transform: none;
+}
+
+.profile-page .arco-form-item {
+  display: block !important;
+  margin-bottom: 12px !important;
+}
+
+.profile-page .arco-form-item-label-col,
+.profile-page .arco-form-item-label {
+  width: 100% !important;
+  flex: none !important;
+  padding: 0 2px 6px !important;
+  text-align: left !important;
+  font-size: 13px !important;
+  color: var(--app-text-2) !important;
+}
+
+.profile-page .arco-form-item-control-wrapper,
+.profile-page .arco-form-item-control {
+  width: 100% !important;
+  flex: none !important;
+}
+
+.profile-page .arco-form-item-wrapper {
+  flex-direction: column !important;
+}
+
+.profile-page .arco-card .arco-card-body {
+  padding: 6px 16px 16px !important;
+}
+
+.profile-page .arco-card .arco-card-actions,
+.profile-page .arco-card-actions {
+  padding: 0 16px 16px !important;
+}
+
+.profile-page .arco-card-actions .arco-btn {
+  width: 100%;
+  height: 44px !important;
+  border-radius: 12px !important;
+}
+
+/* ---- Token 管理 ---- */
+.token-import-page {
+  padding: 0 12px 0 !important;
+  min-height: auto !important;
+  background: transparent !important;
+}
+
+.token-import-page .container {
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+/* 页面标题已由 App 顶栏承担，避免重复 */
+.token-import-page .page-header {
+  display: none !important;
+}
+
+.token-import-page .page-header .header-top {
+  display: none !important;
+}
+
+.token-import-page .page-header h1 {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: var(--app-text) !important;
+  text-shadow: none !important;
+  margin: 0 !important;
+  text-align: left !important;
+}
+
+.token-import-page .tokens-section {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.token-import-page .section-header {
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+.token-import-page .section-title-row h2,
+.token-import-page .section-main h2 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  color: var(--app-text-2) !important;
+}
+
+.token-import-page .header-actions {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px !important;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.token-import-page .header-actions > * {
+  width: 100%;
+}
+
+.token-import-page .header-actions .n-button {
+  width: 100% !important;
+  min-height: 44px !important;
+  font-size: 14px !important;
+}
+
+/* 非主按钮统一成浅色中性按钮，避免整屏五颜六色 */
+.token-import-page .header-actions .n-button:not(.n-button--primary-type),
+.token-import-page .sort-buttons .n-button:not(.n-button--primary-type) {
+  background: var(--app-surface) !important;
+  color: var(--app-text) !important;
+  border: 1px solid var(--app-separator-strong) !important;
+}
+
+/* 排序按钮改成横向滚动的胶囊，而不是两行大色块 */
+.token-import-page .sort-buttons {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 8px !important;
+  margin: 8px 0 4px !important;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.token-import-page .sort-buttons::-webkit-scrollbar {
+  display: none;
+}
+
+.token-import-page .sort-buttons .n-button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--app-separator-strong) !important;
+}
+
+.token-import-page .sort-buttons .n-button--primary-type {
+  background: var(--app-accent-soft) !important;
+  color: var(--app-accent-solid) !important;
+  border: 1px solid var(--app-accent-solid) !important;
+}
+
+/* 「已选 / 全选 / 清空」一行放平 */
+.token-import-page .header-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px !important;
+}
+
+.token-import-page .header-actions .n-button {
+  min-height: 40px !important;
+  font-size: 13.5px !important;
+  padding: 0 10px !important;
+  white-space: nowrap;
+}
+
+.token-import-page .header-actions .n-button .n-icon {
+  font-size: 15px;
+}
+
+.token-import-page .header-actions {
+  margin-top: 6px !important;
+}
+
+.token-import-page .header-actions .multi-game-selection-count {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.token-import-page .tokens-grid {
+  display: block !important;
+  margin-top: 12px;
+}
+
+.token-import-page .tokens-grid .arco-card,
+.token-import-page .token-card,
+.token-import-page .tokens-list > * {
+  border-radius: var(--app-radius) !important;
+  margin-bottom: 10px !important;
+  border: 0.5px solid var(--app-separator) !important;
+  box-shadow: none !important;
+  background: var(--app-surface) !important;
+}
+
+/* Token 导入弹窗里的分段控件铺满 */
+.token-import-modal .n-radio-group {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.token-import-modal .n-radio-group .n-radio-button {
+  flex: 1 1 auto;
+}
+
+/* Token 列表行：改为「账号信息 + 等宽操作网格」的 App 卡片 */
+.token-import-page .tokens-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.token-import-page .tokens-list .n-card {
+  border-radius: var(--app-radius) !important;
+  border: 0.5px solid var(--app-separator) !important;
+  box-shadow: none !important;
+  background: var(--app-surface) !important;
+  margin-bottom: 0 !important;
+}
+
+.token-import-page .tokens-list .n-card__content > .n-space {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100%;
+  gap: 10px;
+}
+
+.token-import-page .tokens-list .n-card__content > .n-space > div {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.token-import-page .tokens-list .n-card__content > .n-space > div > .n-space {
+  width: 100% !important;
+  justify-content: flex-start !important;
+}
+
+/* 信息区允许换行，避免被内联 min-width 撑爆 */
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:first-child
+  > .n-space {
+  flex-wrap: wrap !important;
+  row-gap: 6px !important;
+}
+
+.token-import-page .tokens-list div[style*="min-width: 65px"],
+.token-import-page .tokens-list div[style*="min-width: 100px"] {
+  min-width: 0 !important;
+}
+
+/* 操作区：五等分网格，按钮铺满格子 */
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
+  align-items: center;
+}
+
+/* 存储类型标签固定在卡片右上角，不再挤占操作区 */
+.token-import-page .tokens-list .n-card {
+  position: relative;
+}
+
+.token-import-page .tokens-list .n-card .storage-tag {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: auto !important;
+  height: auto !important;
+  padding: 1px 8px !important;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  z-index: 2;
+}
+
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space
+  > * {
+  width: 100%;
+}
+
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space
+  > *
+  > .n-button {
+  width: 100%;
+  min-height: 38px !important;
+  padding: 0 6px !important;
+  font-size: 12.5px !important;
+  border-radius: 10px !important;
+  white-space: nowrap;
+}
+
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space
+  > *
+  > .n-button
+  .n-icon {
+  display: none;
+}
+
+/* 最后一个「更多」按钮保留图标，避免出现空按钮 */
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space
+  > *:last-child
+  > .n-button
+  .n-icon {
+  display: inline-flex;
+  font-size: 15px;
+}
+
+.token-import-page
+  .tokens-list
+  .n-card__content
+  > .n-space
+  > div:nth-child(2)
+  > .n-space
+  > *
+  > .n-tag {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  margin: 0 !important;
+}
+
+/* ===== 账号卡片（App 风格） ===== */
+.token-item-card {
+  background: var(--app-surface);
+  border: 0.5px solid var(--app-separator);
+  border-radius: var(--app-radius);
+  padding: 14px;
+  margin-bottom: 10px;
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.token-item-card:active {
+  transform: scale(0.99);
+}
+
+.token-item-card.active {
+  border-color: var(--app-accent-solid);
+  background: color-mix(in srgb, var(--app-accent-solid) 6%, var(--app-surface));
+}
+
+.token-item-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.token-item-card__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.token-item-card__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+
+  .name {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--app-text);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.token-item-card__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--app-text-2);
+  min-width: 0;
+
+  .divider {
+    opacity: 0.5;
+  }
+}
+
+.token-item-card__status .remark-edit {
+  flex: 1;
+  min-width: 0;
+}
+
+.token-item-card__status .remark-btn {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--app-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-item-card__storage {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.token-item-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 52px;
+  gap: 8px;
+  margin-top: 12px;
+  align-items: stretch;
+}
+
+.token-item-card__actions > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.token-item-card__actions .n-button {
+  width: 100% !important;
+  min-height: 38px !important;
+  font-size: 13px !important;
+  padding: 0 6px !important;
+}
+
+/* 临时账号没有「升级」按钮时，让控制台占两列 */
+.token-item-card__actions > .n-button:first-child:nth-last-child(3) {
+  grid-column: span 1;
+}
+
+.token-item-card__actions .n-dropdown {
+  width: 100%;
+
+  .n-button {
+    width: 100% !important;
+    padding: 0 !important;
+  }
+}
+
+/* 卡片模式：统一圆角与内部间距 */
+.token-import-page .token-card .arco-card-body,
+.token-import-page .token-card .arco-card-header {
+  padding: 12px 14px !important;
+}
+
+/* List/卡片切换的容器 */
+.token-import-page .section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.token-import-page .section-title-row h2 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  color: var(--app-text-2) !important;
+  margin: 0 !important;
+  white-space: nowrap;
+}
+
+/* 兼容不同包裹层级的标题 */
+.token-import-page .tokens-section .section-header {
+  display: block !important;
+}
+
+/* ---- 批量日常 BatchDailyTasks ---- */
+.batch-daily-tasks {
+  padding: 12px !important;
+  height: auto !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+
+.batch-daily-tasks .main-layout {
+  display: block !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.batch-daily-tasks .left-column {
+  overflow: visible !important;
+  padding-right: 0 !important;
+}
+
+.batch-daily-tasks .right-column {
+  width: 100% !important;
+  height: 380px !important;
+  margin-top: 12px;
+}
+
+.batch-daily-tasks .page-header {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  margin-bottom: 12px !important;
+}
+
+.batch-daily-tasks .page-header h2 {
+  font-size: 18px !important;
+  white-space: nowrap;
+}
+
+.batch-daily-tasks .page-header > div:first-child {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100%;
+}
+
+.batch-daily-tasks .page-header > div:first-child > div {
+  width: 100% !important;
+  flex-wrap: wrap !important;
+}
+
+.batch-daily-tasks .page-header > div:last-child {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 8px !important;
+}
+
+.batch-daily-tasks .page-header .n-button {
+  flex: 1 1 auto;
+}
+
+.batch-daily-tasks .n-card {
+  margin-bottom: 12px;
+}
+
+/* ---- 主线推关 ---- */
+.pushing-levels-page,
+.PushingLevels-page {
+  padding: 12px !important;
+}
+
+/* ---- 数据中心 / 实时盐场 等宽表格 ---- */
+.n-data-table {
+  font-size: 13px !important;
+}
+
+.n-data-table .n-data-table-th,
+.n-data-table .n-data-table-td {
+  padding: 10px 10px !important;
+}
+
+/* ==========================================================================
+   首页（未登录落地页）
+   ========================================================================== */
+.home-page {
+  padding-bottom: 40px;
+}
+
+.home-page .navbar {
+  height: auto;
+  padding: 10px 12px !important;
+  border-radius: 0;
+}
+
+.home-page .navbar .container {
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+.home-page .navbar .brand-logo {
+  width: 30px;
+  height: 30px;
+}
+
+.home-page .navbar .brand-text {
+  font-size: 15px !important;
+}
+
+.home-page .nav-actions .n-button {
+  min-height: 36px !important;
+}
+
+.home-page .hero {
+  padding: 32px 16px 24px !important;
+  min-height: auto !important;
+  flex-direction: column !important;
+  text-align: left;
+}
+
+.home-page .hero h1 {
+  font-size: 26px !important;
+  line-height: 1.25 !important;
+}
+
+.home-page .hero p {
+  font-size: 14px !important;
+}
+
+.home-page .hero-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 18px;
+}
+
+.home-page .hero-actions .n-button {
+  width: 100% !important;
+}
+
+.home-page .features-grid,
+.home-page .feature-cards {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+.home-page .feature-card {
+  padding: 16px !important;
+  border-radius: var(--app-radius) !important;
+}
+
+/* ==========================================================================
+   桌面端：保持 App 观感，居中的单列布局
+   ========================================================================== */
+@media (min-width: 768px) {
+  body {
+    background: radial-gradient(
+        1200px 600px at 50% -10%,
+        rgba(116, 75, 162, 0.16),
+        transparent 60%
+      ),
+      var(--app-bg) !important;
+  }
+
+  .app-content > * {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   小屏细节
+   ========================================================================== */
+@media (max-width: 400px) {
+  .dashboard-page {
+    padding: 10px 10px 0 !important;
+  }
+
+  .n-button--size-medium {
+    padding: 0 14px !important;
+  }
+}
+
+/* 隐藏桌面端专用的大导航（若仍有残留） */
+@media (max-width: 900px) {
+  .dashboard-nav {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
+   细节修正（按实际页面结构微调）
+   ========================================================================== */
+
+/* Arco 表单控件铺满、统一高度与圆角 */
+.arco-input,
+.arco-input-wrapper,
+.arco-input-number,
+.arco-select,
+.arco-select-view {
+  width: 100% !important;
+  border-radius: 12px !important;
+}
+
+.arco-input-size-medium,
+.arco-input-number-size-medium,
+.arco-select-view-size-medium {
+  height: 44px !important;
+  font-size: 15px !important;
+}
+
+.arco-input-inner-wrapper {
+  border-radius: 12px !important;
+  background: var(--app-surface) !important;
+  border-color: var(--app-separator-strong) !important;
+}
+
+.arco-btn-primary:not(.arco-btn-secondary) {
+  background: var(--app-accent-gradient) !important;
+  border: none !important;
+  color: #fff !important;
+}
+
+.arco-btn-size-large {
+  height: 46px !important;
+}
+
+/* 表单行距收紧 */
+.arco-form-item {
+  margin-bottom: 14px !important;
+}
+
+/* 游戏功能页：去掉重复大标题，只保留状态条 */
+.game-features-page {
+  background: transparent !important;
+  min-height: auto !important;
+}
+
+.game-features-page .page-header {
+  background: transparent !important;
+  border-bottom: none !important;
+  padding: 10px 12px 0 !important;
+  margin: 0 !important;
+}
+
+.game-features-page .page-header .container {
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+.game-features-page .page-header .header-content {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  text-align: left !important;
+  gap: 10px !important;
+}
+
+.game-features-page .page-header .page-title {
+  display: none !important;
+}
+
+.game-features-page .page-header .page-subtitle {
+  font-size: 13px !important;
+  color: var(--app-text-2) !important;
+  margin: 0 !important;
+}
+
+.game-features-page .features-grid-section,
+.game-features-page .ws-status-section {
+  padding: 0 !important;
+}
+
+.game-features-page .features-grid-section .container,
+.game-features-page .ws-status-section .container {
+  padding: 12px !important;
+  max-width: 100% !important;
+}
+
+/* 推关页：隐藏重复标题，操作行允许换行 */
+.pushing-levels-page {
+  padding: 12px !important;
+}
+
+.pushing-levels-page .pl-header {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  margin-bottom: 10px !important;
+}
+
+.pushing-levels-page .pl-header > div:first-child {
+  display: none !important;
+}
+
+.pushing-levels-page .pl-header-actions {
+  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+}
+
+.pushing-levels-page .retry-input {
+  width: 120px !important;
+}
+
+/* 批量日常：头部按钮等分换行，避免右侧溢出 */
+.batch-daily-tasks .page-header > div:last-child {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px !important;
+}
+
+.batch-daily-tasks .page-header > div:last-child > * {
+  width: 100% !important;
+}
+
+.batch-daily-tasks .page-header > div:last-child .n-button {
+  width: 100% !important;
+}
+
+/* 通用页面头：在 App 顶栏下不再重复巨大标题 */
+.app-content > * > .page-header:first-child h1,
+.app-content > * > .page-header:first-child h2 {
+  font-size: 20px !important;
+}
+
+/* 卡片内间距在每个断点都保持克制 */
+@media (max-width: 640px) {
+  .n-card > .n-card__content,
+  .arco-card-body {
+    padding: 12px 14px !important;
+  }
+}
+
+/* Arco 栅格表单：无论列宽设置如何，一律单列铺满 */
+.arco-form .arco-row > .arco-col {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.arco-form-item-content-wrapper,
+.arco-form-item-content,
+.arco-form-item-content-flex {
+  width: 100% !important;
+}
+
+.arco-input-wrapper,
+.arco-textarea-wrapper {
+  width: 100% !important;
+}
+
+/* 个人设置：标题已在顶栏展示，页面内不再重复 */
+.profile-page .page-header {
+  display: none !important;
+}
+
+/* 个人设置：收紧字段间距、主按钮通栏 */
+.profile-page .arco-form-item {
+  margin-bottom: 8px !important;
+}
+
+.profile-page .arco-form-item-content {
+  margin-top: 6px !important;
+}
+
+.profile-page .arco-btn-primary {
+  width: 100%;
+}
+
+/* 页面内横向 Tab 到边留白，避免文字被裁 */
+.game-features-page [class*="tab"] {
+  scroll-padding-inline: 16px;
+}
+
+/* 备份恢复 / 更新日志：去掉与顶栏重复的页头 */
+.backup-page .page-header,
+.changelog-page .page-header {
+  display: none !important;
+}
+
+.backup-page .container {
+  padding: 12px !important;
+  max-width: 100% !important;
+}
+
+/* 卡片内嵌套的区块不再重复描边 */
+.backup-page .backup-item {
+  border: none !important;
+  background: var(--app-surface-2) !important;
+  border-radius: 14px !important;
+  padding: 14px !important;
+  margin-bottom: 10px !important;
+}
+
+.backup-page .backup-item:last-child {
+  margin-bottom: 0 !important;
+}
+
+.backup-page .backup-action .arco-btn,
+.backup-page .backup-action button {
+  width: 100%;
+}
+
+.changelog-page {
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.changelog-page .changelog-container {
+  padding: 12px !important;
+  max-width: 100% !important;
+}
+
+/* 恢复等次级动作统一为中性描边按钮，避免与品牌绿/紫主色冲突 */
+.backup-page .backup-item:nth-child(2) .backup-action button {
+  background: var(--app-surface) !important;
+  color: var(--app-text) !important;
+  border: 0.5px solid var(--app-separator-strong) !important;
+  height: 42px !important;
+}
+
+/* ==========================================================================
+   深色模式统一：卡片分层 + 去掉杂色描边
+   ========================================================================== */
+html[data-theme="dark"] {
+  --app-bg: #170e0c;
+  --app-surface: #241816;
+  --app-surface-2: #2e1f1c;
+  --app-surface-3: #3a2723;
+  --app-text: #eceef3;
+  --app-text-2: #a4abb8;
+  --app-text-3: #6f7684;
+  --app-separator: rgba(255, 255, 255, 0.06);
+  --app-separator-strong: rgba(255, 255, 255, 0.14);
+  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --app-shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] #app {
+  background: var(--app-bg) !important;
+  color: var(--app-text);
+}
+
+html[data-theme="dark"] .n-card,
+html[data-theme="dark"] .arco-card {
+  background: var(--app-surface) !important;
+  border: 0.5px solid var(--app-separator-strong) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .n-card__content,
+html[data-theme="dark"] .arco-card-body {
+  background: transparent !important;
+}
+
+/* 非主按钮不再继承五颜六色的描边 */
+html[data-theme="dark"] .n-button:not(.n-button--primary-type),
+html[data-theme="dark"] .arco-btn:not(.arco-btn-primary) {
+  border: 0.5px solid var(--app-separator-strong) !important;
+  color: var(--app-text) !important;
+  background: var(--app-surface-2) !important;
+}
+
+html[data-theme="dark"] .n-button--primary-type,
+html[data-theme="dark"] .arco-btn-primary {
+  border: none !important;
+  background: var(--app-accent-gradient) !important;
+  color: #fff !important;
+}
+
+/* 深色下输入框 */
+html[data-theme="dark"] .n-input,
+html[data-theme="dark"] .arco-input-wrapper,
+html[data-theme="dark"] .arco-input {
+  background: var(--app-surface-2) !important;
+  color: var(--app-text) !important;
+}
+
+/* 页面自身写死的浅色渐变背景在深色下统一透明 */
+html[data-theme="dark"] .tokens-page,
+html[data-theme="dark"] .game-features-page,
+html[data-theme="dark"] .profile-page,
+html[data-theme="dark"] .backup-page,
+html[data-theme="dark"] .changelog-page,
+html[data-theme="dark"] .pushing-levels-page,
+html[data-theme="dark"] .dashboard-page,
+html[data-theme="dark"] .home-landing {
+  background: transparent !important;
+}
+
+/* naive-ui 按钮内部绘制层：深色下统一中性描边 */
+html[data-theme="dark"] .n-button .n-button__border,
+html[data-theme="dark"] .n-button .n-button__state-border {
+  background: var(--app-separator-strong) !important;
+  border-color: var(--app-separator-strong) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .n-button .n-button__border--focus::before,
+html[data-theme="dark"] .n-button .n-button__border--hover::before {
+  display: none !important;
+}
+
+html[data-theme="dark"] .n-button .n-button__fill,
+html[data-theme="dark"] .n-button .n-button__fill--focus {
+  background: var(--app-surface-2) !important;
+}
+
+html[data-theme="dark"] .n-button--primary-type .n-button__fill,
+html[data-theme="dark"] .n-button--primary-type .n-button__border {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html[data-theme="dark"] .n-button--primary-type {
+  background: var(--app-accent-gradient) !important;
+}
+
+/* 深色：直接改 naive-ui 的色板变量，比覆盖内部层更彻底 */
+html[data-theme="dark"] .n-button:not(.n-button--primary-type) {
+  --n-color: var(--app-surface-2) !important;
+  --n-color-hover: #2b303a !important;
+  --n-color-pressed: #2b303a !important;
+  --n-color-focus: var(--app-surface-2) !important;
+  --n-text-color: var(--app-text) !important;
+  --n-text-color-hover: var(--app-text) !important;
+  --n-text-color-pressed: var(--app-text) !important;
+  --n-text-color-focus: var(--app-text) !important;
+  --n-border: 0.5px solid var(--app-separator-strong) !important;
+  --n-border-hover: 0.5px solid var(--app-text-3) !important;
+  --n-border-pressed: 0.5px solid var(--app-text-3) !important;
+  --n-border-focus: 0.5px solid var(--app-text-3) !important;
+}
+
+html[data-theme="dark"] .n-button--primary-type {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-text-color: #fff !important;
+  --n-border: none !important;
+  --n-border-hover: none !important;
+}
+
+/* 分段控件选中态统一为品牌色 */
+html[data-theme="dark"] .n-radio-button--checked,
+html[data-theme="dark"] .n-radio-button--checked .n-radio-button__state-border {
+  --n-radio-button-color: var(--app-accent-solid) !important;
+  background: var(--app-accent-solid) !important;
+  border-color: var(--app-accent-solid) !important;
+  color: #fff !important;
+}
+
+html[data-theme="dark"] .n-radio-button--checked .n-radio-button__label {
+  color: #fff !important;
+}
+
+/* 深色页面底色 */
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .app-content {
+  background: var(--app-bg) !important;
+}
+
+/* 分段控件（列表/卡片）选中态：明暗统一为品牌色，覆盖 naive 运行时注入 */
+.n-radio-group .n-radio-button--checked,
+html[data-theme="dark"] .n-radio-group .n-radio-button--checked,
+html.dark .n-radio-group .n-radio-button--checked {
+  background: var(--app-accent-solid, #f0433b) !important;
+  background-color: var(--app-accent-solid, #f0433b) !important;
+  border-color: var(--app-accent-solid, #f0433b) !important;
+  box-shadow: none !important;
+}
+
+.n-radio-group .n-radio-button--checked .n-radio-button__label,
+html[data-theme="dark"] .n-radio-group .n-radio-button--checked .n-radio-button__label {
+  color: #fff !important;
+}
+
+/* 统一按钮描边：去掉 success/info/warning 语义色带来的彩边，只保留中性细边 */
+.n-button .n-button__border,
+.n-button .n-button__state-border {
+  background: var(--app-separator-strong) !important;
+  border-color: var(--app-separator-strong) !important;
+  box-shadow: none !important;
+}
+
+.n-button--primary-type .n-button__border {
+  background: transparent !important;
+}
+
+.n-button .n-button__content {
+  color: inherit;
+}
+
+/* 非主按钮的文字统一中性色（避免绿色的“升级”“批量功能”等） */
+.tokens-page .n-button:not(.n-button--primary-type),
+.batch-daily-tasks .n-button:not(.n-button--primary-type),
+.pushing-levels-page .n-button:not(.n-button--primary-type) {
+  --n-text-color: var(--app-text) !important;
+  --n-text-color-hover: var(--app-text) !important;
+  color: var(--app-text) !important;
+}
+
+/* 分段控件选中态：加深底色 + 强制白字 */
+.n-radio-group .n-radio-button--checked {
+  background: var(--app-accent-solid) !important;
+  border-color: var(--app-accent-solid) !important;
+}
+
+.n-radio-group .n-radio-button--checked .n-radio-button__label,
+.n-radio-group .n-radio-button--checked span {
+  color: #fff !important;
+  opacity: 1 !important;
+  font-weight: 600 !important;
+}
+
+/* 修正：naive-ui 的 __border 层只负责描边，不能用实色填充 */
+.n-button .n-button__border,
+.n-button .n-button__state-border,
+html[data-theme="dark"] .n-button .n-button__border,
+html[data-theme="dark"] .n-button .n-button__state-border {
+  background: transparent !important;
+  border: 1px solid var(--app-separator-strong) !important;
+  box-shadow: none !important;
+}
+
+/* 语义色按钮（success/info/warning/error）统一中性外观 */
+.n-button--success-type,
+.n-button--info-type,
+.n-button--warning-type,
+.n-button--error-type {
+  --n-text-color: var(--app-text) !important;
+  --n-text-color-hover: var(--app-text) !important;
+  --n-text-color-pressed: var(--app-text) !important;
+  --n-text-color-focus: var(--app-text) !important;
+  --n-border: 1px solid var(--app-separator-strong) !important;
+  --n-border-hover: 1px solid var(--app-text-3) !important;
+  --n-border-pressed: 1px solid var(--app-text-3) !important;
+  --n-border-focus: 1px solid var(--app-text-3) !important;
+  --n-color: var(--app-surface) !important;
+  --n-color-hover: var(--app-surface-2) !important;
+}
+
+/* 分段控件选中文字 */
+.n-radio-group .n-radio-button--checked .n-radio__label,
+.n-radio-group .n-radio-button--checked .n-radio-button__label {
+  color: #fff !important;
+}
+
+.n-radio-group .n-radio__label {
+  color: var(--app-text) !important;
+}
+
+/* 选中态本身 */
+.n-radio-group .n-radio-button--checked {
+  background: var(--app-accent-solid) !important;
+}
+
+/* 分段控件：state-border 层会盖住文字，统一去掉 */
+.n-radio-group .n-radio-button__state-border {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.n-radio-group .n-radio__label {
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="dark"] .n-radio-group .n-radio-button--checked,
+html[data-theme="dark"] .n-radio-group .n-radio-button--checked .n-radio__label {
+  background-color: var(--app-accent-solid) !important;
+  color: #fff !important;
+}
+
+/* 批量日常：内联 flex 行允许换行，避免按钮被裁 */
+.batch-daily-tasks div[style*="display: flex"] {
+  flex-wrap: wrap !important;
+  max-width: 100% !important;
+}
+
+.batch-daily-tasks .n-button,
+.batch-daily-tasks .arco-btn {
+  max-width: 100%;
+}
+
+/* 页面内横向 Tab 加内边距，滚动更顺滑 */
+.batch-daily-tasks [class*="tab"] {
+  scroll-padding-inline: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 批量日常：页内大标题与顶栏重复，隐藏 */
+.batch-daily-tasks h1,
+.batch-daily-tasks .page-title {
+  display: none !important;
+}
+
+/* 开关组件选中态文字在色块上保持白字可读 */
+.n-switch .n-switch__rail {
+  color: #fff !important;
+}
+
+/* 个人设置：保存按钮通栏（覆盖 Arco 默认宽度） */
+.profile-page .arco-btn-primary,
+.profile-page .arco-btn-size-large,
+.profile-page form button {
+  width: 100% !important;
+  margin-left: 0 !important;
+}
+
+/* ==========================================================================
+   洋洋之王 · 视觉升级：卡通底纹 / 可爱字体 / 点击反馈
+   ========================================================================== */
+
+/* 可爱手写体（霞鹜文楷，按 unicode-range 分片加载，只下需要的字） */
+:root {
+  --app-font: "LXGW WenKai", "Yuanti SC", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+body,
+.app-shell,
+.n-config-provider,
+button,
+input,
+textarea,
+select {
+  font-family: var(--app-font);
+}
+
+/* 卡通涂鸦底纹（浅色） */
+body {
+  background-color: var(--app-bg);
+  background-image: url("/icons/pattern-doodle.svg");
+  background-size: 200px 200px;
+  background-repeat: repeat;
+  background-attachment: scroll;
+}
+
+/* 内容区浮在底纹之上，保证可读性 */
+.app-shell {
+  background: transparent !important;
+}
+
+.app-content {
+  position: relative;
+}
+
+html[data-theme="dark"] body {
+  background-image: none;
+}
+
+/* 标题类文字加强可爱感：文楷本身偏手写，再放宽字距、压低字重 */
+.app-header__brand span,
+.app-header__page,
+.page-title,
+.page-header h1,
+.page-header h2 {
+  font-family: var(--app-font);
+  letter-spacing: 0.04em;
+}
+
+/* 顶栏品牌字交给图形标志，文字用红色强调 */
+.app-header__brand span {
+  color: var(--app-accent-solid);
+  font-weight: 700;
+  text-shadow: 0 1px 0 #fff;
+}
+
+html[data-theme="dark"] .app-header__brand span {
+  text-shadow: none;
+}
+
+/* ============================ 点击反馈 ============================ */
+/* 1. 按下去整体轻微缩小 + 变淡（模仿原生按钮） */
+.n-button,
+.arco-btn,
+.app-tab-btn,
+.app-header__icon,
+.app-more-entry,
+.app-more-account,
+.app-more-cancel,
+button {
+  transition:
+    transform 0.12s ease,
+    filter 0.12s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.n-button:active,
+.arco-btn:active,
+.app-tab-btn:active,
+.app-header__icon:active,
+.app-more-entry:active,
+.app-more-account:active,
+.app-more-cancel:active,
+button:active {
+  transform: scale(0.955);
+  filter: brightness(0.97);
+}
+
+/* 2. 主按钮按下时加深阴影，做出“按下沉下去”的手感 */
+.n-button--primary-type:active,
+.arco-btn-primary:active {
+  box-shadow: 0 2px 8px rgba(240, 67, 59, 0.35);
+}
+
+/* 3. 卡片/列表行按下反馈 */
+.account-card,
+.app-list-row,
+.n-card,
+.arco-card {
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.18s ease;
+}
+
+/* 4. 键盘可达性：不干扰鼠标，但保留焦点环 */
+@media (hover: hover) and (pointer: fine) {
+  .n-button:hover,
+  .arco-btn:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .n-button:active,
+  .arco-btn:active,
+  button:active {
+    transform: none;
+  }
+}
+
+/* 5. 触感反馈由 App.vue 里的 pointerdown 监听触发（手机支持时） */
+
+/* 卡通底纹真正落到页面最底层（#app 原本有不透明底色） */
+html,
+body,
+#app,
+.app-shell,
+.app-content,
+.n-config-provider {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html,
+body {
+  background-color: var(--app-bg) !important;
+}
+
+body {
+  background-image: linear-gradient(
+      rgba(255, 246, 243, 0.32),
+      rgba(255, 246, 243, 0.32)
+    ),
+    url("/icons/pattern-doodle.svg") !important;
+  background-repeat: repeat !important;
+  background-size: 96px 96px !important;
+  background-attachment: scroll !important;
+  min-height: 100dvh;
+}
+
+html[data-theme="dark"] body {
+  background-image: none !important;
+  background-color: var(--app-bg) !important;
+}
+
+/* 卡片略微提高不透明度之上的质感：给卡片一点点纸感阴影 */
+.n-card,
+.arco-card {
+  background-color: color-mix(in srgb, var(--app-surface) 94%, #fff) !important;
+}
+
+html[data-theme="dark"] .n-card,
+html[data-theme="dark"] .arco-card {
+  background-color: var(--app-surface) !important;
+}
+
+/* 页面级容器一律透明，让最底层的卡通底纹透出来（浅色/深色都生效） */
+.dashboard-page,
+.game-features-page,
+.tokens-page,
+.token-page,
+.profile-page,
+.backup-page,
+.changelog-page,
+.pushing-levels-page,
+.daily-tasks-page,
+.legion-war-page,
+.home-landing,
+.message-test-page,
+.batch-daily-tasks {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+/* 顶部固定的页内 header 也不要白底 */
+.app-content .page-header,
+.app-content .pl-header {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+/* 深色下首屏主按钮是白底，文字必须回到深红，避免白字白底 */
+html[data-theme="dark"] .welcome-actions .n-button--primary-type,
+html[data-theme="dark"] .welcome-actions .n-button--primary-type .n-button__content {
+  color: #c02b22 !important;
+}

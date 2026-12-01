@@ -6,7 +6,7 @@
         <div class="nav-content">
           <div class="nav-brand">
             <img src="/icons/xiaoyugan.png" alt="XYZW" class="brand-logo" />
-            <span class="brand-text">XYZW 游戏管理系统</span>
+            <span class="brand-text">洋洋之王</span>
           </div>
 
           <div class="mobile-menu-button">
@@ -236,7 +236,7 @@
         <div class="footer-content">
           <div class="footer-brand">
             <img src="/icons/xiaoyugan.png" alt="XYZW" class="footer-logo" />
-            <span class="footer-text">XYZW 游戏管理系统</span>
+            <span class="footer-text">洋洋之王</span>
           </div>
           <div class="footer-links">
             <router-link to="/changelog" class="footer-link">
@@ -249,7 +249,7 @@
           </div>
         </div>
         <div class="footer-bottom">
-          <p>&copy; 2024 XYZW. All rights reserved.</p>
+          <p>&copy; 2026 洋洋之王. All rights reserved.</p>
         </div>
       </div>
     </footer>

@@ -1,8 +1,8 @@
 <template>
-  <n-config-provider :theme="naiveTheme">
-    <n-message-provider>
+  <n-config-provider :theme="naiveTheme" :theme-overrides="themeOverrides">
+    <n-message-provider placement="top">
       <n-loading-bar-provider>
-        <n-notification-provider>
+        <n-notification-provider placement="top-right">
           <n-dialog-provider>
             <div id="app">
               <router-view />
@@ -22,6 +22,52 @@ import { useTheme } from "@/composables/useTheme";
 const { isDark, initTheme, setupSystemThemeListener, updateReactiveState } =
   useTheme();
 
+// 统一 App 主题：以品牌紫蓝为主色，圆角与控件高度按移动端规格
+const themeOverrides = {
+  common: {
+    primaryColor: "#f0433b",
+    primaryColorHover: "#ff5b4a",
+    primaryColorPressed: "#d32b32",
+    primaryColorSuppl: "#ff5b4a",
+    borderRadius: "12px",
+    borderRadiusSmall: "9px",
+    fontSize: "15px",
+    fontSizeMini: "12px",
+    fontSizeSmall: "13px",
+    fontSizeMedium: "15px",
+    fontWeightStrong: "600",
+  },
+  Button: {
+    heightMedium: "40px",
+    heightLarge: "46px",
+    heightSmall: "32px",
+    borderRadiusMedium: "12px",
+    borderRadiusLarge: "14px",
+    borderRadiusSmall: "10px",
+    fontWeight: "500",
+  },
+  Card: {
+    borderRadius: "18px",
+    paddingMedium: "16px",
+  },
+  Input: {
+    heightMedium: "42px",
+    borderRadius: "12px",
+  },
+  Select: {
+    peers: { InternalSelection: { heightMedium: "42px", borderRadius: "12px" } },
+  },
+  Dialog: {
+    borderRadius: "20px",
+  },
+  Modal: {
+    borderRadius: "20px",
+  },
+  Tag: {
+    borderRadius: "8px",
+  },
+};
+
 // Naive UI 主题
 const naiveTheme = computed(() => {
   return isDark.value ? darkTheme : null;
@@ -38,6 +84,20 @@ const handleThemeChange = () => {
 };
 
 onMounted(() => {
+  // 触感反馈：手机上点按按钮/卡片时给一下极短震动
+  const onPointerDown = (event) => {
+    const target = event.target?.closest?.(
+      "button, .n-button, .arco-btn, .app-tab-btn, .app-more-entry, .app-more-account, .token-item-card, .app-list-row",
+    );
+    if (!target || typeof navigator.vibrate !== "function") return;
+    if (document.querySelector("input:focus, textarea:focus")) return;
+    navigator.vibrate(8);
+  };
+  window.addEventListener("pointerdown", onPointerDown, { passive: true });
+  onUnmounted(() => {
+    window.removeEventListener("pointerdown", onPointerDown);
+  });
+
   initTheme();
   setupSystemThemeListener();
 
@@ -56,7 +116,7 @@ onUnmounted(() => {
 <style>
 /* 主题变量 */
 :root {
-  --app-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  --app-background: var(--app-bg, #f2f3f7);
   --text-color: #333;
   --text-secondary: #666;
   --text-tertiary: #999;
@@ -66,7 +126,7 @@ onUnmounted(() => {
 
 /* 深色主题变量 */
 .dark {
-  --app-background: linear-gradient(135deg, #2d3748 0%, #4a5568 100%);
+  --app-background: var(--app-bg, #0f1116);
   --text-color: #ffffff !important;
   --text-secondary: #cbd5e0 !important;
   --text-tertiary: #a0aec0 !important;
@@ -204,7 +264,7 @@ body[data-theme="dark"] .n-popover-container {
 }
 
 #app {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--app-background);
   color: var(--text-color);
   transition:

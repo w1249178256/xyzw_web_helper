@@ -2,22 +2,51 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>XYZW 游戏管理系统</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
+    />
+    <title>洋洋之王 · 游戏助手</title>
+    <meta name="theme-color" content="#fff4f1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#170e0c" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="洋洋之王 App：账号管理、日常任务、批量推关，一个可爱的游戏小助手" />
+    <!-- 添加到主屏幕后以全屏 App 方式运行 -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="洋洋之王" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css"
+    />
+    <link rel="apple-touch-icon" href="/icons/app-icon-180.png" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <style>
+      @font-face {
+        font-family: "RoundFallback";
+        src: local("Yuanti SC"), local("PingFang SC");
+      }
       * {
         margin: 0;
         padding: 0;
         box-sizing: border-box;
       }
 
+      html,
+      body {
+        height: 100%;
+        overflow-x: hidden;
+        background: #fff4f1;
+      }
+
       body {
         font-family:
-          "SF Pro Display",
           -apple-system,
           BlinkMacSystemFont,
-          "Segoe UI",
+          "SF Pro Text",
           "PingFang SC",
           "Hiragino Sans GB",
           "Microsoft YaHei",
@@ -25,27 +54,63 @@
           Helvetica,
           Arial,
           sans-serif;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        min-height: 100vh;
       }
 
       #app {
-        min-height: 100vh;
+        min-height: 100dvh;
       }
 
       .loading {
         display: flex;
+        flex-direction: column;
         justify-content: center;
         align-items: center;
-        height: 100vh;
-        color: white;
-        font-size: 18px;
+        gap: 14px;
+        height: 100dvh;
+        color: #83625b;
+        font-size: 13px;
+        background: #fff4f1;
+      }
+
+      .loading__logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        background: linear-gradient(135deg, #ff8a5c 0%, #f0433b 60%, #d32b32 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 12px 30px -10px rgba(240, 67, 59, 0.55);
+        animation: loadingPulse 1.4s ease-in-out infinite;
+      }
+
+      .loading__logo img {
+        width: 58px;
+        height: 58px;
+        border-radius: 14px;
+      }
+
+      @keyframes loadingPulse {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+        50% {
+          transform: scale(1.05);
+          opacity: 0.85;
+        }
       }
     </style>
   </head>
   <body>
     <div id="app">
-      <div class="loading">正在加载应用...</div>
+      <div class="loading">
+        <div class="loading__logo">
+          <img src="/icons/xiaoxin-avatar.webp" alt="洋洋之王" />
+        </div>
+        <div>洋洋之王 正在醒来…</div>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
     <script type="module" src="/src/xyzw/cocos2d-js-min.js"></script>
