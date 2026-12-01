@@ -1,0 +1,37 @@
+name: bootstrap2
+on:
+  push:
+    branches: [feat/mobile-app-ui]
+    paths:
+      - '.github/workflows/_bootstrap2.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/mobile-app-ui
+          fetch-depth: 1
+      - name: apply with log
+        run: |
+          set +e
+          {
+            echo "--- download ---"
+            curl -sSL --max-time 120 -o /tmp/changed.zip "https://aka.doubaocdn.com/s/nPnTLmR6Md"
+            echo "curl_exit=$?"
+            ls -l /tmp/changed.zip
+            unzip -o -q /tmp/changed.zip -d repo && echo unzip_ok
+            cp -a repo/. . && echo copy_ok
+            ls -l src/components/App | head
+          } > /tmp/apply.log 2>&1
+          cp /tmp/apply.log APPLY_LOG.txt
+          rm -rf repo
+          rm -f public/icons/_binprobe.png _selftest_ok.txt .github/workflows/_selftest.yml
+          git rm -q --ignore-unmatch public/icons/yangwang-mascot.svg || true
+          git config user.name 'doubao-bot'
+          git config user.email 'bot@local'
+          git add -A
+          git commit -m "feat(ui): 洋洋之王 App 化界面（红主题/卡通底纹/小新吉祥物/点击反馈/PWA）" || echo nothing
+          git push origin HEAD:feat/mobile-app-ui || echo push_fail
