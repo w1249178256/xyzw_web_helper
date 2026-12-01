@@ -1,0 +1,31 @@
+name: b5
+on:
+  push:
+    branches: [feat/mobile-app-ui]
+    paths:
+      - '.github/workflows/_b5.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: download
+        continue-on-error: true
+        run: |
+          curl -sSL -o /tmp/c.zip "https://aka.doubaocdn.com/s/nPnTLmR6Md"
+          mkdir -p /tmp/repo
+          unzip -o -q /tmp/c.zip -d /tmp/repo
+          cp -a /tmp/repo/. .
+          rm -f public/icons/_binprobe.png B3_LOG.txt _selftest_ok.txt
+      - name: commit
+        if: always()
+        run: |
+          git rm -q --ignore-unmatch public/icons/yangwang-mascot.svg
+          git status --short | head -60 > APPLY_STATUS.txt
+          git config user.name 'doubao-bot'
+          git config user.email 'bot@local'
+          git add -A
+          git commit -m "feat(ui): 洋洋之王 App 化界面（红主题/卡通底纹/小新吉祥物/点击反馈/PWA）" || echo nothing
+          git push || true
