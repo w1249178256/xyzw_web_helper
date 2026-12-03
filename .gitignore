@@ -38,6 +38,8 @@ Thumbs.db
 logs
 *.log
 *.md
+!/AGENTS.md
+/test-results/
 # Runtime data
 pids
 *.pid

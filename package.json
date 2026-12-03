@@ -10,11 +10,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint src render-backend test public/game/multi-game-storage-bridge.js public/game/diagnose_require.js vite.config.js worker.js eslint.config.mjs uno.config.ts --max-warnings 0",
-    "format": "prettier --write \"src/**/*.{js,ts,tsx,vue,css,scss,json}\" \"render-backend/**/*.{js,json}\" \"test/**/*.js\" \"*.{js,mjs,ts,json,html}\" \"public/game/{index.html,multi-game.html,multi-game-storage-bridge.js,diagnose_require.js}\"",
-    "lint:fix": "eslint src render-backend test public/game/multi-game-storage-bridge.js public/game/diagnose_require.js vite.config.js worker.js eslint.config.mjs uno.config.ts --max-warnings 0 --fix",
-    "format:check": "prettier --check \"src/**/*.{js,ts,tsx,vue,css,scss,json}\" \"render-backend/**/*.{js,json}\" \"test/**/*.js\" \"*.{js,mjs,ts,json,html}\" \"public/game/{index.html,multi-game.html,multi-game-storage-bridge.js,diagnose_require.js}\"",
-    "test": "node --test test/*.test.js"
+    "lint": "eslint src render-backend test e2e playwright.config.mjs public/game/multi-game-storage-bridge.js public/game/diagnose_require.js vite.config.js worker.js eslint.config.mjs uno.config.ts --max-warnings 0",
+    "format": "prettier --write \"src/**/*.{js,ts,tsx,vue,css,scss,json}\" \"render-backend/**/*.{js,json}\" \"{test,e2e}/**/*.js\" \".github/workflows/harness.yml\" \"*.{js,mjs,ts,json,html}\" \"public/game/{index.html,multi-game.html,multi-game-storage-bridge.js,diagnose_require.js}\"",
+    "lint:fix": "eslint src render-backend test e2e playwright.config.mjs public/game/multi-game-storage-bridge.js public/game/diagnose_require.js vite.config.js worker.js eslint.config.mjs uno.config.ts --max-warnings 0 --fix",
+    "format:check": "prettier --check \"src/**/*.{js,ts,tsx,vue,css,scss,json}\" \"render-backend/**/*.{js,json}\" \"{test,e2e}/**/*.js\" \".github/workflows/harness.yml\" \"*.{js,mjs,ts,json,html}\" \"public/game/{index.html,multi-game.html,multi-game-storage-bridge.js,diagnose_require.js}\"",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "playwright test",
+    "harness:check": "pnpm run format:check && pnpm run lint && pnpm test && pnpm run build && pnpm run test:e2e"
   },
   "dependencies": {
     "@arco-design/web-vue": "^2.57.0",
@@ -40,6 +42,7 @@
     "@antfu/eslint-config": "^6.7.3",
     "@iconify-json/mdi": "^1.2.3",
     "@intlify/unplugin-vue-i18n": "^6.0.8",
+    "@playwright/test": "1.65.2",
     "@types/crypto-js": "^4.2.2",
     "@types/node": "^20.19.21",
     "@vitejs/plugin-vue": "^5.2.4",

@@ -8,41 +8,9 @@ This is a Vue 3 Token Manager application for XYZW game automation. The applicat
 
 ## Development Commands
 
-### Core Commands
-```bash
-# Development server (port 3000)
-npm run dev
-# or
-pnpm run dev
+@AGENTS.md
 
-# Production build
-npm run build
-
-# Preview production build
-npm run preview
-
-# Lint Vue, JS, TS files with auto-fix
-npm run lint
-
-# Format code (Prettier)
-npm run format
-
-# Test individual modules
-npm run testr  # Test role token
-npm run testd  # Test token
-```
-
-### Installation
-```bash
-# Recommended: use pnpm (as specified in packageManager field)
-pnpm install
-
-# Alternative: use npm
-npm install
-```
-
-### Package Manager Note
-This project uses `pnpm@10.19.0` as specified in package.json. While npm works, pnpm is the recommended package manager for consistency.
+Follow the [quick start](README.md#-快速开始) to install dependencies and the test browser. Run `pnpm run dev` for the development server and `pnpm run harness:check` for the same acceptance checks used in CI.
 
 ## Architecture Overview
 

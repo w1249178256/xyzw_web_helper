@@ -117,42 +117,37 @@ src/
 
 ## 🚀 快速开始
 
-### 环境要求
-
-```bash
-Node.js >= 18.0.0
-pnpm >= 9.0.0 (推荐)
-```
-
 ### 安装与运行
 
+使用 `.nvmrc` 指定的 Node.js 24 和 `package.json` 固定的 pnpm 10.19.0。在仓库根目录执行：
+
 ```bash
-# 克隆项目
-git clone https://github.com/your-repo/xyzw-web-helper.git
-cd xyzw-web-helper
-
-# 安装依赖
-pnpm install
-
-# 启动开发服务器
+corepack enable
+pnpm install --frozen-lockfile
 pnpm run dev
-
-# 构建生产版本
-pnpm run build
-
-# 预览生产构建
-pnpm run preview
 ```
 
-### 开发命令
+开发服务器默认使用 3000 端口。生产构建使用 `pnpm run build`，本地预览使用 `pnpm run preview`。
+
+### AI Coding Harness
+
+开发任务的定位方法、定向测试和交付约定见 [AGENTS.md](AGENTS.md)。本地和 GitHub Actions 使用同一个验收入口。首次运行时安装 Chromium：
 
 ```bash
-pnpm run dev      # 启动开发服务器 (端口3000)
-pnpm run build    # 构建生产版本
-pnpm run preview  # 预览生产构建
-pnpm run lint     # 代码检查和修复
-pnpm run format   # 代码格式化
+pnpm exec playwright install chromium
+pnpm run harness:check
 ```
+
+Linux 缺少系统库时可使用 `pnpm exec playwright install --with-deps chromium`。云环境已有 Chromium 时，可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium` 并直接运行验收命令。
+
+| 步骤 | 单独运行 | 验证内容 |
+| --- | --- | --- |
+| 格式和静态检查 | `pnpm run format:check`、`pnpm run lint` | Prettier 和 ESLint |
+| 单元测试 | `pnpm test` | Node 测试套件，也可用 `node --test test/fullBackup.test.js` 运行单个文件 |
+| 生产构建 | `pnpm run build` | Vite 编译前端并生成 `dist/` |
+| 页面冒烟测试 | 构建后执行 `pnpm run test:e2e` | Playwright 临时在 4173 端口启动本地预览，验证从首页进入 Token 管理并切换导入方式 |
+
+完整检查遇到失败即停止。拉取请求和推送到 `main` 时会运行同一流程。浏览器断言失败的操作记录保存在 `test-results/`，CI 会将 trace 附到该次运行。
 
 ### 部署代理服务 (Cloudflare Pages)
 
