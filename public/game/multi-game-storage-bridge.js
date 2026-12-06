@@ -288,7 +288,11 @@
   const api = { validateScope, createScopedStorageAdapter, install };
   root.MultiGameStorageBridge = api;
 
-  if (root.window === root && root.document) {
+  // Self-init is only for legacy multi-game.html.
+  // On index.html, local-bootstrap.js handles seeding and install() in the
+  // correct order (read raw localStorage → derive accountBase64 → install bridge).
+  const isIndexHtml = root.location?.pathname?.endsWith("index.html");
+  if (root.window === root && root.document && !isIndexHtml) {
     const params = new URLSearchParams(root.location.search);
     const scopes = params.getAll("scope");
     const binIds = params.getAll("bin_id");

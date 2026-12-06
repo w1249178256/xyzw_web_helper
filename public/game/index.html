@@ -2,43 +2,85 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>鲨鱼之王</title>
+    <meta name="referrer" content="no-referrer" />
+
+    <title>风暴</title>
+
     <meta
       name="viewport"
-      content="width=device-width,user-scalable=no,initial-scale=1, minimum-scale=1,maximum-scale=1"
+      content="width=device-width,user-scalable=no,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
     />
+
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
     />
     <meta name="format-detection" content="telephone=no" />
-
-    <!-- force webkit on 360 -->
     <meta name="renderer" content="webkit" />
     <meta name="force-rendering" content="webkit" />
-    <!-- force edge on IE -->
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
     <meta name="msapplication-tap-highlight" content="no" />
-
-    <!-- force full screen on some browser -->
     <meta name="full-screen" content="yes" />
     <meta name="x5-fullscreen" content="true" />
     <meta name="360-fullscreen" content="true" />
-
-    <!-- force screen orientation on some browser -->
     <meta name="screen-orientation" content="portrait" />
     <meta name="x5-orientation" content="portrait" />
-
-    <!--fix fireball/issues/3568 -->
-    <!--<meta name="browsermode" content="application">-->
     <meta name="x5-page-mode" content="app" />
+    <link rel="icon" href="./assets/favicon.ico?v=20260810140000" />
+    <link
+      rel="preconnect"
+      href="https://xxz-xyzw.hortorgames.com"
+      crossorigin
+    />
+    <link
+      rel="preconnect"
+      href="https://xxz-xyzw-res.hortorgames.com"
+      crossorigin
+    />
+    <script>
+      window.__H5_BUILD_VERSION__ = "20260810140000";
+    </script>
+    <link rel="preload" href="./assets/main.js?v=20260810140000" as="script" />
+    <link
+      rel="preload"
+      href="./assets/cocos2d-js-min.js?v=20260810140000"
+      as="script"
+    />
 
-    <!--<link rel="apple-touch-icon" href=".png" />-->
-    <!--<link rel="apple-touch-icon-precomposed" href=".png" />-->
+    <!-- Local helper: account seeding, storage isolation and /api/h5 stub. -->
+    <script src="./multi-game-storage-bridge.js"></script>
+    <script src="./local-bootstrap.js"></script>
 
-    <link rel="stylesheet" type="text/css" href="style-mobile.1777a.css" />
-    <link rel="icon" href="favicon.8de18.ico" />
+    <!-- Browser bridge: loads the short-lived role session before game scripts start. -->
+    <script src="./viewport-sync.js?v=20260810140000"></script>
+    <script src="./session-gate.js?v=20260810140000"></script>
+
+    <!-- LZ4 & XXL Crypto & BON Decoder -->
+    <script src="./assets/lz4.js?v=20260810140000"></script>
+    <script src="./assets/lx-cipher.js?v=20260810140000"></script>
+    <script src="./assets/packet-codec.js?v=20260810140000"></script>
+
+    <script>
+      window.__WECHAT_REFERER__ =
+        "https://servicewechat.com/wx0840558555a454ed/326/page-frame.html";
+      window.__WECHAT_UA__ =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x63090a13) UnifiedPCWindowsWechat(0xf254186b) XWEB/19481";
+    </script>
+    <script src="./boot-loader.js?v=20260810140000"></script>
+
+    <!-- 雪花：内置油猴脚本管理器（游戏功能面板），提供 GM API 并自动加载 userScripts 中已导入的功能脚本 -->
+    <script src="./xh.js?v=20260810140000" charset="utf-8"></script>
+
+    <!-- 默认启用的游戏增强脚本（各自轮询引擎模块就绪后自动生效） -->
+    <script src="./enhancements/salt-lineup.js" charset="utf-8"></script>
+    <script src="./enhancements/daily-lineup-plus.js" charset="utf-8"></script>
+    <script src="./enhancements/repeat-click.js" charset="utf-8"></script>
+    <link
+      rel="stylesheet"
+      crossorigin
+      href="./assets/shell.css?v=20260810140000"
+    />
   </head>
   <body>
     <canvas
@@ -52,21 +94,10 @@
       </div>
     </div>
 
-    <script src="patch.decrypted_readable.js" charset="utf-8"></script>
-    <script src="src/settings.da7ef.js" charset="utf-8"></script>
-    <script src="game-defines.a175e.js" charset="utf-8"></script>
-    <script src="main.2a00e.js" charset="utf-8"></script>
-    <script src="cocos2d-js-min.a5841.js" charset="utf-8"></script>
-    <script src="xh.js" charset="utf-8"></script>
-    <script src="sh1.js" charset="utf-8"></script>
-    <script src="diagnose_require.js" charset="utf-8"></script>
-    <script type="text/javascript">
-      (function () {
-        window.HtmlIsLoaded = true;
-        var splash = document.getElementById("splash");
-        splash.style.display = "none";
-        window.boot();
-      })();
-    </script>
+    <!-- 上号器数据桥接：先把 IndexedDB 全部账号 BIN 同步到 localStorage，再动态加载 sh1.js -->
+    <!-- 注意：必须放在 body 末尾且 sh1.js 由它加载（不能静态引入），
+         否则 sh1.js 在 head 里渲染面板时 body 不存在会报 appendChild null，
+         而先渲染后播种又会让面板显示空列表 -->
+    <script src="./sh1-bridge.js?v=20260810140000" charset="utf-8"></script>
   </body>
 </html>
