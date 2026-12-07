@@ -20,11 +20,13 @@ const STAR_KEY_PREFIX = "nmExtStarCnt_";
 const tokenStore = useTokenStore();
 const tokens = computed(() => gameTokens.value);
 const selected = ref([]);
-const teamName = ref("");
+const teamName = ref("123");
 const teamIdInput = ref("");
 const logs = ref([]);
 const busy = ref(false);
 const states = ref({}); // tokenId -> { roleId, teamId, leaderId, members: [...] }
+/** 已录入成员（本地占位，等抓到服务端字段后改为读取队伍数据）*/
+const enteredMap = ref({}); // `${teamId}:${roleId}` -> true
 
 const pushLog = (level, text) => {
   logs.value.unshift({
@@ -275,7 +277,18 @@ const prepareAll = async () => {
 /** 退出当前队伍（只退自己） */
 const leaveTeam = async () => {
   for (const tokenId of selected.value) {
-    const teamId = states.value[tokenId]?.teamId;
+    const state = states.value[tokenId];
+    const teamId = state?.teamId;
+    if (!teamId) continue;
+    // 队长 / 已录入成员不允许退出
+    if (!canLeave(tokenId)) {
+      const isLeader = Number(state.leaderId) === Number(state.roleId);
+      pushLog(
+        "warning",
+        `${tokenId}：${isLeader ? "队长" : "已录入成员"}不能退出队伍`,
+      );
+      continue;
+    }
     if (!teamId) continue;
     try {
       await send(tokenId, "matchteam_leave", { teamId });
@@ -329,6 +342,60 @@ const runAll = async () => {
   }
 };
 
+/** 同一队伍只展示一张卡片：按 teamId 聚合，不同队伍分开 */
+const teamGroups = computed(() => {
+  const groups = new Map();
+  for (const [tokenId, state] of Object.entries(states.value)) {
+    if (!state?.teamId) continue;
+    if (!groups.has(state.teamId)) {
+      groups.set(state.teamId, {
+        teamId: state.teamId,
+        leaderId: state.leaderId,
+        members: state.members || [],
+        tokens: [],
+      });
+    }
+    groups.get(state.teamId).tokens.push(tokenId);
+  }
+  return [...groups.values()];
+});
+
+/** 该队伍里是否有"已连接且本人是队长"的账号，有才允许录入/踢人 */
+const groupEditor = (group) =>
+  group.tokens.find((tokenId) => canEditTeam(tokenId)) || null;
+
+const isEntered = (group, member) =>
+  !!enteredMap.value[`${group.teamId}:${member.roleId}`];
+
+/** 队长/已录入成员不允许退出 */
+const canLeave = (tokenId) => {
+  const state = states.value[tokenId];
+  if (!state?.teamId) return false;
+  if (Number(state.leaderId) === Number(state.roleId)) return false;
+  const me = (state.members || []).find(
+    (member) => Number(member.roleId) === Number(state.roleId),
+  );
+  if (me && isEntered({ teamId: state.teamId }, me)) return false;
+  return true;
+};
+
+/** 踢人（占位）：只有队长、且对方还未录入时可踢 */
+const kickMember = (group, member) => {
+  const editor = groupEditor(group);
+  if (!editor) {
+    pushLog("warning", "只有队长本人（已连接）可以踢人");
+    return;
+  }
+  if (isEntered(group, member)) {
+    pushLog("warning", `${member.name} 已录入，不能踢出`);
+    return;
+  }
+  pushLog(
+    "warning",
+    `踢出 ${member.name}：协议待抓包确认（先占位，抓到后补 matchteam 调用）`,
+  );
+};
+
 /** 队伍内总星级 */
 const totalStar = (state) =>
   (state?.members || []).reduce((sum, member) => sum + (member.star || 0), 0);
@@ -353,9 +420,16 @@ const startEntry = (tokenId, member) => {
     pushLog("warning", "只有队长本人（已连接）可以录入");
     return;
   }
+  const state = states.value[tokenId];
+  if (state?.teamId) {
+    enteredMap.value = {
+      ...enteredMap.value,
+      [`${state.teamId}:${member.roleId}`]: true,
+    };
+  }
   pushLog(
     "warning",
-    `录入 ${member.name}：协议待抓包确认（先占位，抓到后补 payload 调用）`,
+    `录入 ${member.name}：协议待抓包确认（先占位，抓到后补调用）`,
   );
 };
 
@@ -435,27 +509,32 @@ onMounted(() => {
         v-if="!Object.keys(states).length"
         description="点「刷新状态」拉取"
       />
-      <div v-for="(state, id) in states" :key="id" class="team-card">
+      <div v-for="group in teamGroups" :key="group.teamId" class="team-card">
         <div class="team-head">
-          <strong>{{ tokens.find((t) => t.id === id)?.name || id }}</strong>
-          <NTag v-if="state.teamId" size="small" type="info">
-            {{ state.teamId }}
+          <NTag size="small" type="info">{{ group.teamId }}</NTag>
+          <NTag size="small" type="warning">
+            队伍总星级 {{ totalStar(group) }}
           </NTag>
-          <NTag v-else size="small">未组队</NTag>
-          <NTag v-if="state.teamId" size="small" type="warning">
-            队伍总星级 {{ totalStar(state) }}
-          </NTag>
-          <span class="muted">roleId {{ state.roleId }}</span>
           <NTag
             size="tiny"
-            :type="canEditTeam(id) ? 'success' : 'default'"
+            :type="groupEditor(group) ? 'success' : 'default'"
             :bordered="false"
           >
-            {{ canEditTeam(id) ? "队长 · 可录入" : "只读" }}
+            {{ groupEditor(group) ? "队长在线 · 可操作" : "只读" }}
           </NTag>
+          <span class="muted">
+            已连接账号：{{
+              group.tokens
+                .map(
+                  (tokenId) =>
+                    tokens.find((t) => t.id === tokenId)?.name || tokenId,
+                )
+                .join("、")
+            }}
+          </span>
         </div>
 
-        <div v-if="state.members?.length" class="member-table">
+        <div v-if="group.members?.length" class="member-table">
           <div class="member-row member-row--head">
             <span>角色</span>
             <span>身份</span>
@@ -464,7 +543,7 @@ onMounted(() => {
             <span>操作</span>
           </div>
           <div
-            v-for="member in state.members"
+            v-for="member in group.members"
             :key="member.roleId"
             class="member-row"
             :class="{ 'is-leader': member.isLeader }"
@@ -473,6 +552,7 @@ onMounted(() => {
               {{ member.name }}
               <span class="rid">{{ member.roleId }}</span>
             </span>
+
             <span>
               <NTag
                 v-if="member.isLeader"
@@ -484,6 +564,7 @@ onMounted(() => {
               </NTag>
               <NTag v-else size="tiny" :bordered="false">队员</NTag>
             </span>
+
             <span>
               <NTag
                 v-if="member.isLeader"
@@ -502,23 +583,49 @@ onMounted(() => {
                 {{ member.prepared ? "已准备" : "未准备" }}
               </NTag>
             </span>
+
             <span class="star">{{ member.star }}</span>
-            <span>
-              <span v-if="member.isLeader" class="muted">—</span>
-              <NButton
-                v-else
+
+            <span class="ops">
+              <NTag
+                v-if="isEntered(group, member)"
                 size="tiny"
-                secondary
-                :disabled="!canEditTeam(id)"
-                :title="
-                  canEditTeam(id)
-                    ? '录入该成员数据（协议待抓包确认，先占位）'
-                    : '只有队长本人（已连接）可以录入'
-                "
-                @click="startEntry(id, member)"
+                type="success"
+                :bordered="false"
               >
-                录入
-              </NButton>
+                已录入
+              </NTag>
+
+              <!-- 队长自己不需要录入 -->
+              <span v-if="member.isLeader" class="muted">—</span>
+              <template v-else>
+                <NButton
+                  size="tiny"
+                  secondary
+                  :disabled="!groupEditor(group) || isEntered(group, member)"
+                  :title="
+                    groupEditor(group)
+                      ? '录入该成员数据（协议待抓包确认，先占位）'
+                      : '只有队长本人（已连接）可以录入'
+                  "
+                  @click="startEntry(groupEditor(group) || '', member)"
+                >
+                  录入
+                </NButton>
+                <NButton
+                  size="tiny"
+                  quaternary
+                  :disabled="!groupEditor(group) || isEntered(group, member)"
+                  :title="
+                    isEntered(group, member)
+                      ? '已录入的队员不能踢出'
+                      : '踢出该队员（协议待抓包确认）'
+                  "
+                  @click="kickMember(group, member)"
+                >
+                  踢出
+                </NButton>
+              </template>
             </span>
           </div>
         </div>
@@ -638,6 +745,12 @@ onMounted(() => {
   background: rgb(0 0 0 / 3%);
   font-weight: 600;
   border-top: none;
+}
+
+.member-row .ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .member-row.is-leader {
