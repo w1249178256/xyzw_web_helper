@@ -504,7 +504,9 @@ onMounted(() => {
             </span>
             <span class="star">{{ member.star }}</span>
             <span>
+              <span v-if="member.isLeader" class="muted">—</span>
               <NButton
+                v-else
                 size="tiny"
                 secondary
                 :disabled="!canEditTeam(id)"
@@ -614,6 +616,8 @@ onMounted(() => {
   color: #666;
 }
 .member-table {
+  display: inline-block;
+  max-width: 100%;
   margin-top: 8px;
   border: 1px solid rgb(0 0 0 / 6%);
   border-radius: 6px;
@@ -622,7 +626,7 @@ onMounted(() => {
 
 .member-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1.4fr) 80px 96px 64px 80px;
+  grid-template-columns: max-content 48px 68px 40px 56px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -643,23 +647,6 @@ onMounted(() => {
 .member-row .rid {
   color: #aaa;
   margin-left: 6px;
-}
-
-.member-table {
-  margin-top: 8px;
-  border: 1px solid rgb(0 0 0 / 6%);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.member-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 1.4fr) 80px 96px 64px 80px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  font-size: 12px;
-  border-top: 1px solid rgb(0 0 0 / 4%);
 }
 
 .member-row--head {
