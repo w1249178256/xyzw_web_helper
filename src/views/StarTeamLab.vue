@@ -124,6 +124,7 @@ const refreshTeam = async (tokenId, quiet = false) => {
     roleId: member.roleId,
     name: member.name,
     prepared: Number(member.prepared) > 0,
+    isLeader: Number(member.roleId) === Number(team.leaderId),
     star: starOf(member),
     power: member.power,
   }));
@@ -328,6 +329,36 @@ const runAll = async () => {
   }
 };
 
+/** 队伍内总星级 */
+const totalStar = (state) =>
+  (state?.members || []).reduce((sum, member) => sum + (member.star || 0), 0);
+
+/**
+ * 当前账号是否有"录入"权限：
+ * 必须是已连接账号，且它在队伍里就是队长。
+ */
+const canEditTeam = (tokenId) => {
+  const state = states.value[tokenId];
+  if (!state?.teamId) return false;
+  if (wsStatus(tokenId) !== "connected") return false;
+  return Number(state.leaderId) === Number(state.roleId);
+};
+
+/**
+ * 录入（占位）
+ * 具体协议还没抓到：等服务端 payload/星级录入接口确认后接进来。
+ */
+const startEntry = (tokenId, member) => {
+  if (!canEditTeam(tokenId)) {
+    pushLog("warning", "只有队长本人（已连接）可以录入");
+    return;
+  }
+  pushLog(
+    "warning",
+    `录入 ${member.name}：协议待抓包确认（先占位，抓到后补 payload 调用）`,
+  );
+};
+
 onMounted(() => {
   if (gameTokens.value.length && !selected.value.length) {
     selected.value = [gameTokens.value[0].id];
@@ -411,24 +442,85 @@ onMounted(() => {
             {{ state.teamId }}
           </NTag>
           <NTag v-else size="small">未组队</NTag>
+          <NTag v-if="state.teamId" size="small" type="warning">
+            队伍总星级 {{ totalStar(state) }}
+          </NTag>
           <span class="muted">roleId {{ state.roleId }}</span>
-          <span v-if="state.leaderId" class="muted">
-            队长 {{ state.leaderId }}
-          </span>
+          <NTag
+            size="tiny"
+            :type="canEditTeam(id) ? 'success' : 'default'"
+            :bordered="false"
+          >
+            {{ canEditTeam(id) ? "队长 · 可录入" : "只读" }}
+          </NTag>
         </div>
-        <div v-if="state.members?.length" class="members">
+
+        <div v-if="state.members?.length" class="member-table">
+          <div class="member-row member-row--head">
+            <span>角色</span>
+            <span>身份</span>
+            <span>准备状态</span>
+            <span>星级</span>
+            <span>操作</span>
+          </div>
           <div
             v-for="member in state.members"
             :key="member.roleId"
-            class="member"
+            class="member-row"
+            :class="{ 'is-leader': member.isLeader }"
           >
-            <span class="name">{{ member.name }}</span>
-            <NTag size="tiny" :type="member.prepared ? 'success' : 'default'">
-              {{ member.prepared ? "已准备" : "未准备" }}
-            </NTag>
-            <span class="star">总星级 {{ member.star }}</span>
+            <span class="name">
+              {{ member.name }}
+              <span class="rid">{{ member.roleId }}</span>
+            </span>
+            <span>
+              <NTag
+                v-if="member.isLeader"
+                size="tiny"
+                type="error"
+                :bordered="false"
+              >
+                队长
+              </NTag>
+              <NTag v-else size="tiny" :bordered="false">队员</NTag>
+            </span>
+            <span>
+              <NTag
+                v-if="member.isLeader"
+                size="tiny"
+                type="info"
+                :bordered="false"
+              >
+                无需准备
+              </NTag>
+              <NTag
+                v-else
+                size="tiny"
+                :type="member.prepared ? 'success' : 'default'"
+                :bordered="false"
+              >
+                {{ member.prepared ? "已准备" : "未准备" }}
+              </NTag>
+            </span>
+            <span class="star">{{ member.star }}</span>
+            <span>
+              <NButton
+                size="tiny"
+                secondary
+                :disabled="!canEditTeam(id)"
+                :title="
+                  canEditTeam(id)
+                    ? '录入该成员数据（协议待抓包确认，先占位）'
+                    : '只有队长本人（已连接）可以录入'
+                "
+                @click="startEntry(id, member)"
+              >
+                录入
+              </NButton>
+            </span>
           </div>
         </div>
+        <div v-else class="empty">队伍里还没有成员</div>
       </div>
     </section>
 
@@ -521,6 +613,70 @@ onMounted(() => {
   font-size: 13px;
   color: #666;
 }
+.member-table {
+  margin-top: 8px;
+  border: 1px solid rgb(0 0 0 / 6%);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) 80px 96px 64px 80px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-top: 1px solid rgb(0 0 0 / 4%);
+}
+
+.member-row--head {
+  background: rgb(0 0 0 / 3%);
+  font-weight: 600;
+  border-top: none;
+}
+
+.member-row.is-leader {
+  background: rgb(208 48 80 / 4%);
+}
+
+.member-row .rid {
+  color: #aaa;
+  margin-left: 6px;
+}
+
+.member-table {
+  margin-top: 8px;
+  border: 1px solid rgb(0 0 0 / 6%);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) 80px 96px 64px 80px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-top: 1px solid rgb(0 0 0 / 4%);
+}
+
+.member-row--head {
+  background: rgb(0 0 0 / 3%);
+  font-weight: 600;
+  border-top: none;
+}
+
+.member-row.is-leader {
+  background: rgb(208 48 80 / 4%);
+}
+
+.member-row .rid {
+  color: #aaa;
+  margin-left: 6px;
+}
+
 .team-card {
   border: 1px solid rgb(0 0 0 / 6%);
   border-radius: 6px;
