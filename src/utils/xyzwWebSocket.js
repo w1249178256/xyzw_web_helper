@@ -458,6 +458,11 @@ export function registerDefaultCommands(reg) {
     .register("matchteam_memberprepare", { teamId: "" })
     .register("matchteam_getteaminfo", { teamId: "" })
     .register("matchteam_dismiss", { teamId: "" })
+    // 星级挑战（功德簿）队伍录入：lockIds 一次可锁多人，回执只带 teamId，
+    // 成员是否已录入看 fightRoleBase[].lockedTime（时间戳，0 表示未录入）
+    .register("matchteam_lock", { teamId: "", lockIds: [] })
+    // 踢人：只能踢未录入成员，回执带完整 teamInfo
+    .register("matchteam_kick", { teamId: "", kickRoleId: 0 })
     // 十殿开团：队长进入房间（房间号由 nightmare_roominfo_notify 推送，不在返回值里）
     .register("matchteam_openteam", { teamId: "" })
     // 十殿战斗：指定上场者 / 发起战斗（服务端模拟，请求体只有 roomId + roleId）/ 队长确认本层完成

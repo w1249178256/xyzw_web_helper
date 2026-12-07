@@ -127,6 +127,7 @@ const refreshTeam = async (tokenId, quiet = false) => {
     name: member.name,
     prepared: Number(member.prepared) > 0,
     isLeader: Number(member.roleId) === Number(team.leaderId),
+    lockedTime: Number(member.lockedTime) || 0,
     star: starOf(member),
     power: member.power,
   }));
@@ -364,7 +365,9 @@ const teamGroups = computed(() => {
 const groupEditor = (group) =>
   group.tokens.find((tokenId) => canEditTeam(tokenId)) || null;
 
+/** 已录入 = 服务端 lockedTime > 0（本地 enteredMap 只在回执未刷新时兜底） */
 const isEntered = (group, member) =>
+  Number(member?.lockedTime) > 0 ||
   !!enteredMap.value[`${group.teamId}:${member.roleId}`];
 
 /** 队长/已录入成员不允许退出 */
@@ -379,8 +382,8 @@ const canLeave = (tokenId) => {
   return true;
 };
 
-/** 踢人（占位）：只有队长、且对方还未录入时可踢 */
-const kickMember = (group, member) => {
+/** 踢人：matchteam_kick { teamId, kickRoleId }，只能踢未录入成员 */
+const kickMember = async (group, member) => {
   const editor = groupEditor(group);
   if (!editor) {
     pushLog("warning", "只有队长本人（已连接）可以踢人");
@@ -390,10 +393,51 @@ const kickMember = (group, member) => {
     pushLog("warning", `${member.name} 已录入，不能踢出`);
     return;
   }
-  pushLog(
-    "warning",
-    `踢出 ${member.name}：协议待抓包确认（先占位，抓到后补 matchteam 调用）`,
-  );
+  try {
+    const resp = await send(editor, "matchteam_kick", {
+      teamId: group.teamId,
+      kickRoleId: Number(member.roleId),
+    });
+    pushLog("success", `已踢出 ${member.name}（${member.roleId}）`);
+    const team = resp?.teamInfo;
+    if (team) {
+      // 回执自带最新队伍，直接更新，省一次 getteaminfo
+      for (const tokenId of group.tokens) {
+        const state = states.value[tokenId];
+        if (state?.teamId === group.teamId) {
+          states.value[tokenId] = {
+            ...state,
+            leaderId: team.leaderId,
+            members: (team.fightRoleBase || []).map((item) => ({
+              roleId: item.roleId,
+              name: item.name,
+              prepared: Number(item.prepared) > 0,
+              isLeader: Number(item.roleId) === Number(team.leaderId),
+              lockedTime: Number(item.lockedTime) || 0,
+              star: starOf(item),
+              power: item.power,
+            })),
+          };
+        }
+      }
+    }
+  } catch (error) {
+    pushLog("error", `踢出失败：${error.message}`);
+  }
+};
+
+/** 刷新同一队伍下所有已连接账号的状态 */
+const refreshGroup = async (teamId) => {
+  const ids = Object.entries(states.value)
+    .filter(([, state]) => state?.teamId === teamId)
+    .map(([tokenId]) => tokenId);
+  for (const tokenId of ids) {
+    try {
+      await refreshTeam(tokenId, true);
+    } catch {
+      /* 单个账号刷新失败不影响其他 */
+    }
+  }
 };
 
 /** 队伍内总星级 */
@@ -412,25 +456,33 @@ const canEditTeam = (tokenId) => {
 };
 
 /**
- * 录入（占位）
- * 具体协议还没抓到：等服务端 payload/星级录入接口确认后接进来。
+ * 录入成员：matchteam_lock { teamId, lockIds: [roleId] }
+ * 只有队长本人（已连接）能调用；成功后该成员 lockedTime 有值，之后不能退出、也不能被踢。
  */
-const startEntry = (tokenId, member) => {
+const startEntry = async (tokenId, member) => {
   if (!canEditTeam(tokenId)) {
     pushLog("warning", "只有队长本人（已连接）可以录入");
     return;
   }
   const state = states.value[tokenId];
-  if (state?.teamId) {
+  if (!state?.teamId) return;
+  try {
+    const resp = await send(tokenId, "matchteam_lock", {
+      teamId: state.teamId,
+      lockIds: [Number(member.roleId)],
+    });
+    pushLog(
+      "success",
+      `已录入 ${member.name}（回执 teamId ${resp?.teamId || state.teamId}）`,
+    );
     enteredMap.value = {
       ...enteredMap.value,
       [`${state.teamId}:${member.roleId}`]: true,
     };
+    await refreshGroup(state.teamId);
+  } catch (error) {
+    pushLog("error", `录入失败：${error.message}`);
   }
-  pushLog(
-    "warning",
-    `录入 ${member.name}：协议待抓包确认（先占位，抓到后补调用）`,
-  );
 };
 
 onMounted(() => {
@@ -600,12 +652,13 @@ onMounted(() => {
               <span v-if="member.isLeader" class="muted">—</span>
               <template v-else>
                 <NButton
+                  v-if="!isEntered(group, member)"
                   size="tiny"
                   secondary
-                  :disabled="!groupEditor(group) || isEntered(group, member)"
+                  :disabled="!groupEditor(group)"
                   :title="
                     groupEditor(group)
-                      ? '录入该成员数据（协议待抓包确认，先占位）'
+                      ? '录入该成员（matchteam_lock）'
                       : '只有队长本人（已连接）可以录入'
                   "
                   @click="startEntry(groupEditor(group) || '', member)"
@@ -613,14 +666,11 @@ onMounted(() => {
                   录入
                 </NButton>
                 <NButton
+                  v-if="!isEntered(group, member)"
                   size="tiny"
                   quaternary
-                  :disabled="!groupEditor(group) || isEntered(group, member)"
-                  :title="
-                    isEntered(group, member)
-                      ? '已录入的队员不能踢出'
-                      : '踢出该队员（协议待抓包确认）'
-                  "
+                  :disabled="!groupEditor(group)"
+                  title="踢出该队员（matchteam_kick，只能踢未录入）"
                   @click="kickMember(group, member)"
                 >
                   踢出
