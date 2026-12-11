@@ -73,7 +73,7 @@ export function createTasksActivity(deps) {
    * @param {object} options 步骤开关
    * @param {boolean} [options.sign] 领取每日活动签到
    * @param {boolean} [options.warOrder] 通行证：领任务奖励 + 领通行证奖励
-   * @param {boolean} [options.draw] 抽奖（按机枢珠数量，优先十连）
+   * @param {boolean} [options.draw] 抽奖（每次固定一发十连）
    * @param {boolean} [options.cumulative] 领取累抽奖励
    * @returns {Promise<void>}
    */
@@ -203,7 +203,7 @@ export function createTasksActivity(deps) {
             await sleep(ACTION_DELAY_MS);
           }
 
-          // 3) 抽奖：按机枢珠数量，优先十连，余数单抽
+          // 3) 抽奖：每次只打一发十连（默认策略，券留到下次）
           if (draw) {
             try {
               const info = await send("activity_getlotteryinfo", {});
@@ -217,18 +217,15 @@ export function createTasksActivity(deps) {
               if (ticketCount < 1) {
                 log(`抽奖：机枢珠不足（${ticketCount}）`, "warning");
               } else {
-                let remain = ticketCount;
-                while (remain >= 10 && !shouldStop.value) {
+                // 每次只抽一发十连：够当天任务就行，剩下的券留到明天
+                if (ticketCount < 10) {
+                  log(
+                    `抽奖：机枢珠不足 10 张（${ticketCount}），跳过`,
+                    "warning",
+                  );
+                } else {
                   const res = await send("activity_lottery", { times: 10 });
-                  remain -= 10;
                   noteReward("十连", res?.reward);
-                  await sleep(ACTION_DELAY_MS);
-                }
-                while (remain >= 1 && !shouldStop.value) {
-                  const res = await send("activity_lottery", { times: 1 });
-                  remain -= 1;
-                  noteReward("单抽", res?.reward);
-                  await sleep(ACTION_DELAY_MS);
                 }
               }
             } catch (error) {
