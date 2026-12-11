@@ -1203,7 +1203,9 @@ export class XyzwWebSocketClient {
         // 便于和游戏页抓到的同一命令做字节级对比（仅开发环境）
         if (
           import.meta.env?.DEV &&
-          /^matchteam_|^team_setteam$/.test(raw.cmd)
+          /^matchteam_|^team_setteam$|^activity_|^role_getroleinfo$/.test(
+            raw.cmd,
+          )
         ) {
           try {
             const bytes = new Uint8Array(bin);

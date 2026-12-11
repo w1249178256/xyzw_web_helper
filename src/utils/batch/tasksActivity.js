@@ -128,6 +128,13 @@ export function createTasksActivity(deps) {
           };
 
           // 1) 每日活动签到
+          /** 从任意回执里读机枢珠数量（回执常带 role.items） */
+          const readTickets = (res) => {
+            const items = res?.role?.items || res?.items || {};
+            return Number(items?.[LOTTERY_TICKET_ID]?.quantity ?? 0);
+          };
+          let ticketCount = 0;
+
           if (sign) {
             const activityId = Number(`${prefix}${SIGN_ACTIVITY_SUFFIX}`);
             try {
@@ -136,8 +143,14 @@ export function createTasksActivity(deps) {
                 patchDay: 0,
               });
               noteReward("签到", res?.reward);
+              ticketCount = Math.max(ticketCount, readTickets(res));
             } catch (error) {
-              log(`签到跳过：${shortError(error)}`);
+              const text = shortError(error);
+              log(
+                /领取过|已领取|已领/.test(text)
+                  ? `签到：今日已领（${text}）`
+                  : `签到跳过：${text}`,
+              );
             }
             await sleep(ACTION_DELAY_MS);
           }
@@ -194,7 +207,12 @@ export function createTasksActivity(deps) {
                   });
                   noteReward("通行证奖励", res?.reward);
                 } catch (error) {
-                  log(`通行证奖励跳过：${shortError(error)}`);
+                  const text = shortError(error);
+                  log(
+                    /没有可领取|已领取|已领/.test(text)
+                      ? `通行证奖励：暂无可领（${text}）`
+                      : `通行证奖励跳过：${text}`,
+                  );
                 }
               } catch (error) {
                 log(`通行证处理失败：${shortError(error)}`, "warning");
@@ -208,12 +226,20 @@ export function createTasksActivity(deps) {
             try {
               const info = await send("activity_getlotteryinfo", {});
               const lotteryInfo = info?.lotteryInfo || {};
-              const tickets = Number(
-                tokenStore.gameData?.role?.items?.[LOTTERY_TICKET_ID]
-                  ?.quantity ?? 0,
+              // 复用签到回执里的券数，拿不到再补查一次角色信息
+              if (ticketCount < 1) {
+                try {
+                  const roleResp = await send("role_getroleinfo", {});
+                  ticketCount = readTickets(roleResp);
+                } catch {
+                  /* 查询失败就按 0 处理 */
+                }
+              }
+              log(
+                `抽奖：机枢珠 ${ticketCount} 张，累计已抽 ${
+                  Number(lotteryInfo.lotteryNum) || 0
+                } 次`,
               );
-              const ticketCount =
-                tickets || Number(lotteryInfo.fragProgress) || 0;
               if (ticketCount < 1) {
                 log(`抽奖：机枢珠不足（${ticketCount}）`, "warning");
               } else {
