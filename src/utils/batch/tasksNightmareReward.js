@@ -87,8 +87,10 @@ export function createTasksNightmareReward(deps) {
 
           // 1) 先读一次状态，拿到剩余次数与已 roll 记录
           let left = 0;
+          let roleInfo = null;
           try {
             const info = await send("nightmare_getroleinfo", {});
+            roleInfo = info;
             left = Number(info?.weekAward?.turntableLeftCnt ?? 0);
             const rolled = Object.keys(
               info?.weekAward?.turntableReward || {},
@@ -96,6 +98,31 @@ export function createTasksNightmareReward(deps) {
             log(`当前状态：剩余 ${left} 次，本周已 roll ${rolled} 次`);
           } catch (error) {
             log(`读取十殿状态失败：${shortError(error)}`, "warning");
+          }
+
+          // 1.5) 功德簿进度奖励：每 10 分一档（最高 50 分），未领的逐档领
+          try {
+            const nm = roleInfo?.nightMareData || {};
+            let score = Number(nm.bookScore) || 0;
+            let confId = Number(nm.bookRewardConfId) || 0;
+            const target = Math.min(5, Math.floor(score / 10));
+            if (target <= confId) {
+              log(`功德簿：${score} 分，已领到第 ${confId} 档`);
+            } else {
+              for (let i = 0; i < 5 && confId < target; i++) {
+                if (shouldStop.value) break;
+                const res = await send("nightmare_claimbook", {});
+                log(
+                  `功德簿第 ${confId + 1} 档：${formatRewardNames(res?.reward)}`,
+                  "success",
+                );
+                confId = Number(res?.nightMare?.bookRewardConfId ?? confId + 1);
+                score = Number(res?.nightMare?.bookScore ?? score);
+                await sleep(600);
+              }
+            }
+          } catch (error) {
+            log(`功德簿领取跳过：${shortError(error)}`);
           }
 
           // 2) 领铃铛（本周已领会报错，按“已领过”处理）
