@@ -84,6 +84,8 @@ export function createTasksActivity(deps) {
       warOrder = true,
       draw = true,
       cumulative = true,
+      // true = 全部抽完（最后一天用），false = 每次只抽一发十连
+      drawAll = false,
     } = options;
     isRunning.value = true;
     shouldStop.value = false;
@@ -242,17 +244,31 @@ export function createTasksActivity(deps) {
               );
               if (ticketCount < 1) {
                 log(`抽奖：机枢珠不足（${ticketCount}）`, "warning");
+              } else if (drawAll) {
+                // 全部抽完（活动最后一天用）：十连优先，余数单抽
+                let remain = ticketCount;
+                while (remain >= 10 && !shouldStop.value) {
+                  const res = await send("activity_lottery", { times: 10 });
+                  remain -= 10;
+                  noteReward("十连", res?.reward);
+                  await sleep(ACTION_DELAY_MS);
+                }
+                while (remain >= 1 && !shouldStop.value) {
+                  const res = await send("activity_lottery", { times: 1 });
+                  remain -= 1;
+                  noteReward("单抽", res?.reward);
+                  await sleep(ACTION_DELAY_MS);
+                }
+                log(`抽奖：已抽完 ${ticketCount} 张`);
+              } else if (ticketCount < 10) {
+                log(
+                  `抽奖：机枢珠不足 10 张（${ticketCount}），跳过`,
+                  "warning",
+                );
               } else {
                 // 每次只抽一发十连：够当天任务就行，剩下的券留到明天
-                if (ticketCount < 10) {
-                  log(
-                    `抽奖：机枢珠不足 10 张（${ticketCount}），跳过`,
-                    "warning",
-                  );
-                } else {
-                  const res = await send("activity_lottery", { times: 10 });
-                  noteReward("十连", res?.reward);
-                }
+                const res = await send("activity_lottery", { times: 10 });
+                noteReward("十连", res?.reward);
               }
             } catch (error) {
               log(`抽奖失败：${shortError(error)}`, "warning");
@@ -335,5 +351,15 @@ export function createTasksActivity(deps) {
     message.success(`批量${label}结束`);
   };
 
-  return { batchActivityAll };
+  /** 全部抽完（最后一天用）：抽完所有机枢珠 + 领所有累抽档位 */
+  const batchActivityDrawAll = () =>
+    batchActivityAll({
+      sign: false,
+      warOrder: false,
+      draw: true,
+      drawAll: true,
+      cumulative: true,
+    });
+
+  return { batchActivityAll, batchActivityDrawAll };
 }

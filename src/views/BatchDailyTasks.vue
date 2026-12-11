@@ -850,6 +850,24 @@
                     日期+5
                   </span>
                 </n-space>
+                <n-space>
+                  <n-popconfirm
+                    positive-text="全部抽完"
+                    negative-text="取消"
+                    @positive-click="batchActivityDrawAll()"
+                  >
+                    <template #trigger>
+                      <n-button
+                        size="small"
+                        type="warning"
+                        :disabled="isRunning || selectedTokens.length === 0"
+                      >
+                        全部抽完（最后一天用）
+                      </n-button>
+                    </template>
+                    确认把所有机枢珠抽完？只建议在活动最后一天使用。
+                  </n-popconfirm>
+                </n-space>
                 <div class="pkroom-hint">
                   流程：activity_claimsignreward 签到 → activity_get 取 warOrder
                   actId → warOrder 任务逐个 warordertaskclaim + 通行证奖励 →
@@ -4946,6 +4964,7 @@ function getScheduledTask(taskName) {
     batchNightmareReward,
     batchStarChallengeReward,
     batchActivityAll,
+    batchActivityDrawAll,
     claimHangUpRewards,
     batchAddHangUpTime,
     resetBottles,
@@ -6471,7 +6490,7 @@ const activityOptions = ref({
   cumulative: true,
 });
 const tasksActivity = createTasksActivity(createTaskDeps());
-const { batchActivityAll } = tasksActivity;
+const { batchActivityAll, batchActivityDrawAll } = tasksActivity;
 
 const tasksApex = createTasksApex(createTaskDeps());
 const { batchApexGuess, batchApexClaimTasks, batchApexVote } = tasksApex;
