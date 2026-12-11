@@ -386,6 +386,8 @@ export function registerDefaultCommands(reg) {
     .register("activity_getlotteryinfo")
     .register("activity_lottery")
     .register("activity_claimsignreward")
+    // 累抽奖励：id 为档位 id（135 起逐档 +1）
+    .register("activity_claimlotterycumulative", { id: 0 })
     .register("activity_commonbuygoods")
     .register("legion_getpayloadtask")
     .register("legion_getpayloadkillrecord")

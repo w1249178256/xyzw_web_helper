@@ -819,6 +819,45 @@
                 金盘没次数时提示「挑战阎罗获得寻宝次数」，不发请求。
               </div>
             </n-tab-pane>
+
+            <n-tab-pane name="activity" tab="活动">
+              <n-space vertical :size="10">
+                <n-space>
+                  <n-checkbox v-model:checked="activityOptions.sign">
+                    活动签到
+                  </n-checkbox>
+                  <n-checkbox v-model:checked="activityOptions.warOrder">
+                    通行证（任务+奖励）
+                  </n-checkbox>
+                  <n-checkbox v-model:checked="activityOptions.draw">
+                    抽奖（机枢珠）
+                  </n-checkbox>
+                  <n-checkbox v-model:checked="activityOptions.cumulative">
+                    累抽奖励
+                  </n-checkbox>
+                </n-space>
+                <n-space>
+                  <n-button
+                    size="small"
+                    type="primary"
+                    @click="batchActivityAll(activityOptions)"
+                    :disabled="isRunning || selectedTokens.length === 0"
+                  >
+                    一键当前活动
+                  </n-button>
+                  <span class="pkroom-hint">
+                    活动 id 按当天日期推导（261211 = 26/12/11），签到 id =
+                    日期+5
+                  </span>
+                </n-space>
+                <div class="pkroom-hint">
+                  流程：activity_claimsignreward 签到 → activity_get 取 warOrder
+                  actId → warOrder 任务逐个 warordertaskclaim + 通行证奖励 →
+                  activity_getlotteryinfo 读机枢珠/累抽次数 → 十连优先 →
+                  按档位领 activity_claimlotterycumulative（135 起逐档 +1）
+                </div>
+              </n-space>
+            </n-tab-pane>
           </n-tabs>
         </n-card>
       </div>
@@ -3177,6 +3216,7 @@ import {
   calculateMonthProgress,
   calculateNextExecutionTime,
   calculateNextRuns,
+  createTasksActivity,
   createTasksApex,
   createTasksArena,
   createTasksBottle,
@@ -3341,7 +3381,8 @@ const isWeirdTowerActivityOpen = computed(() => {
   const start = new Date("2025-12-12T12:00:00");
   const weekMs = 7 * 24 * 60 * 60 * 1000;
   const cycleMs = 3 * weekMs;
-  const pos = ((now.getTime() - start.getTime()) % cycleMs + cycleMs) % cycleMs;
+  const pos =
+    (((now.getTime() - start.getTime()) % cycleMs) + cycleMs) % cycleMs;
   const weekEnd = new Date(now.getTime() - pos + weekMs);
   return now.getTime() < weekEnd.getTime() - 30 * 60 * 1000;
 });
@@ -4904,6 +4945,7 @@ function getScheduledTask(taskName) {
     batchApexVote,
     batchNightmareReward,
     batchStarChallengeReward,
+    batchActivityAll,
     claimHangUpRewards,
     batchAddHangUpTime,
     resetBottles,
@@ -6422,6 +6464,14 @@ const tasksNightmareReward = createTasksNightmareReward(createTaskDeps());
 const { batchNightmareReward } = tasksNightmareReward;
 const tasksStarChallenge = createTasksStarChallenge(createTaskDeps());
 const { batchStarChallengeReward } = tasksStarChallenge;
+const activityOptions = ref({
+  sign: true,
+  warOrder: true,
+  draw: true,
+  cumulative: true,
+});
+const tasksActivity = createTasksActivity(createTaskDeps());
+const { batchActivityAll } = tasksActivity;
 
 const tasksApex = createTasksApex(createTaskDeps());
 const { batchApexGuess, batchApexClaimTasks, batchApexVote } = tasksApex;
