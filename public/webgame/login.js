@@ -434,8 +434,8 @@
           <form class="import-form" id="view-import">
             <label class="file-pick">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6m-3 3 3-3 3 3"/></svg>
-              <div><div class="pick-title">选择 BIN 文件</div><div class="pick-description" id="pick-description">点击导入，支持 .bin 文件</div></div>
-              <input id="login-file" type="file" accept=".bin" aria-label="选择 BIN 登录文件">
+              <div><div class="pick-title">选择 BIN 文件</div><div class="pick-description" id="pick-description">点击导入，支持 .bin，可一次多选批量导入</div></div>
+              <input id="login-file" type="file" accept=".bin" multiple aria-label="选择 BIN 登录文件（可多选）">
             </label>
             <p class="file-preview" id="file-preview" hidden></p>
             <div class="fields">
@@ -620,7 +620,35 @@
     if (!selectedAccount) { feedback('请先选择 BIN 文件', true); return }
     acceptAccount(Bin.encode(selectedAccount))
   })
+  /** 批量导入：多选 .bin，逐个校验 + 写入缓存，不触发登录 */
+  async function batchImport(files) {
+    fileReading = true; syncButtons(); feedback('正在批量导入 ' + files.length + ' 个账号…')
+    let ok = 0
+    const failed = []
+    for (const file of files) {
+      try {
+        if (!/\.bin$/i.test(file.name)) throw new Error('不是 .bin 文件')
+        if (!file.size || file.size > Bin.maxSize) throw new Error('空文件或超过 2 MB')
+        const candidate = validate(await file.arrayBuffer())
+        const filenameServer = file.name.match(/(?:^|bin-)(\d+)服-([0-2])-\d{6,13}-.+\.bin$/i)
+        if (!candidate.serverId && filenameServer) candidate.serverId = Number(filenameServer[1]) + Number(filenameServer[2]) * 1000000
+        const label = file.name.replace(/\.bin$/i, '').slice(0, 40) || '账号' + (ok + 1)
+        await Cache.save(candidate, Bin.encode(candidate), label)
+        ok += 1
+      } catch (error) { failed.push(file.name + '：' + (error.message || error)) }
+    }
+    await loadLibrary()
+    $('login-file').value = ''
+    fileReading = false; syncButtons()
+    feedback(
+      '批量导入完成：成功 ' + ok + ' 个' + (failed.length ? '，失败 ' + failed.length + ' 个（' + failed.slice(0, 3).join('；') + '）' : ''),
+      ok === 0 && failed.length > 0
+    )
+  }
+
   $('login-file').addEventListener('change', async () => {
+    const allFiles = Array.from($('login-file').files || [])
+    if (allFiles.length > 1) { await batchImport(allFiles); return }
     const file = $('login-file').files[0]
     const revision = ++fileRevision
     selectedAccount = null; fileReading = Boolean(file)
@@ -726,7 +754,8 @@
       status('账号验证通过，正在进入游戏')
       renderLibrary()
     })
-    signals.EventEnterGame.on(function () { status('游戏已登录', 'playing'); renderLibrary(); minimize() })
+    // 登录成功后保留面板（不再自动收起），需要收起时点右上角「−」
+    signals.EventEnterGame.on(function () { status('游戏已登录', 'playing'); renderLibrary() })
     const transition = statePrototype.transition
     statePrototype.transition = function (next) {
       if (next === 'LoadingError') window.GameLogin.reportError(new Error('游戏登录或加载失败；如 BIN 已过期，请重新导入，也可切换其他账号'))
