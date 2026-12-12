@@ -12,8 +12,9 @@ import { runWithDailyTaskLock } from "@/utils/dailyTaskState";
  *   activity_lottery { times: 1|10 }        → activity_lotteryresp（抽奖券 itemId 5299 = 机枢珠）
  *   activity_claimlotterycumulative { id }  → lotteryInfo.cumulativeClaimedMap
  *
- * 注意：活动 id 带日期（261211 = 26/12/11），**不能硬编码**；
- * 签到 id 无稳定查询接口，按“日期前缀 + 5”推导（抓包验证：261211 → 2612115）。
+ * 注意：活动 id 由“活动开始日”决定且整期不变（2612111 = 26/12/11 开的活动），
+ * 跨天仍然是同一批 id；签到 id = 活动 id 前缀 + 5（2612111 → 2612115）。
+ * 2026-12-12 实测：按“今天日期”推导成 2612125 会签到失败，必须取 activity_get 里的 actId 前缀。
  */
 import { formatRewardNames } from "@/utils/itemNames";
 
@@ -117,7 +118,24 @@ export function createTasksActivity(deps) {
             tokenStore.sendMessageWithPromise(tokenId, cmd, params, timeout);
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-          const prefix = todayActivityPrefix();
+          // 活动 id 在整期活动内固定（如 2612111），签到 id = 前缀 + 5，
+          // 不能用“今天”的日期，否则第二天起签到就会失败
+          let warOrderActId = 0;
+          if (sign || warOrder) {
+            try {
+              const act = await send("activity_get", {});
+              const ids = Object.keys(
+                act?.activity?.warOrderActivityInfo || {},
+              ).map(Number);
+              warOrderActId = ids.sort((a, b) => b - a)[0] || 0;
+            } catch {
+              warOrderActId = 0;
+            }
+          }
+
+          const prefix = warOrderActId
+            ? String(warOrderActId).slice(0, -1)
+            : todayActivityPrefix();
           let totalRewards = 0;
           const noteReward = (tag, reward) => {
             const text = formatRewardNames(reward);
@@ -159,16 +177,7 @@ export function createTasksActivity(deps) {
 
           // 2) 通行证（军需）：先查 actId，再领任务奖励与通行证奖励
           if (warOrder) {
-            let actId = 0;
-            try {
-              const act = await send("activity_get", {});
-              const ids = Object.keys(
-                act?.activity?.warOrderActivityInfo || {},
-              ).map(Number);
-              actId = ids.sort((a, b) => b - a)[0] || 0;
-            } catch (error) {
-              log(`读取活动列表失败：${shortError(error)}`);
-            }
+            const actId = warOrderActId;
 
             if (!actId) {
               log(
