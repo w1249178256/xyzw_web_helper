@@ -28,6 +28,25 @@ const LOTTERY_TIERS = [
 ];
 const LOTTERY_TIER_ID_BASE = 135;
 
+/**
+ * 通行证任务 id 的有效后缀（末三位）：
+ * 实测只有 101~105 与 140~146 这些任务真实存在，
+ * 147 以后（含 148~159）服务端没有对应任务，发了也拿不到奖励，白白刷请求。
+ */
+const MISSION_SUFFIX_MAX = 146;
+const MISSION_SUFFIX_GAP_START = 106;
+const MISSION_SUFFIX_GAP_END = 139;
+
+/** 该 missionId 是否值得发请求 */
+function isValidMission(missionId) {
+  const suffix = Number(missionId) % 1000;
+  if (suffix > MISSION_SUFFIX_MAX) return false;
+  if (suffix >= MISSION_SUFFIX_GAP_START && suffix <= MISSION_SUFFIX_GAP_END) {
+    return false;
+  }
+  return true;
+}
+
 /** 签到活动 id 的类型后缀（抓包：2612115） */
 const SIGN_ACTIVITY_SUFFIX = "5";
 
@@ -190,10 +209,21 @@ export function createTasksActivity(deps) {
                 const act = info?.activity?.warOrderActivityInfo?.[actId] || {};
                 const complete = act.complete || {};
                 const claimed = act.taskClaimed || {};
-                const missions = Object.keys(complete).filter((missionId) => {
-                  const done = Number(complete[missionId]) || 0;
-                  return done > 0 && !claimed[missionId];
-                });
+                const allMissions = Object.keys(complete).filter(
+                  (missionId) => {
+                    const done = Number(complete[missionId]) || 0;
+                    return done > 0 && !claimed[missionId];
+                  },
+                );
+                const missions = allMissions.filter((missionId) =>
+                  isValidMission(missionId),
+                );
+                const skipped = allMissions.length - missions.length;
+                if (skipped > 0) {
+                  log(
+                    `通行证：跳过 ${skipped} 个无效任务 id（>146 或 106~139 区间）`,
+                  );
+                }
                 log(
                   `通行证 ${actId}：可领任务 ${missions.length} 个（进度 >0 且未领）`,
                 );
