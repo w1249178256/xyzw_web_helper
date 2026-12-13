@@ -27,6 +27,8 @@
   const binIds = search.getAll("bin_id");
   const scope = scopes.length === 1 ? scopes[0] : "";
   const requestedBinId = binIds.length === 1 ? binIds[0] : "";
+  // 父页面可以直接把 BIN 以 hex 传进来，避免依赖跨窗口 localStorage 播种
+  const inlineHex = String(search.get("bin_hex") || "").trim();
   // 带 scope 视为多账号帧；否则为单账号（直接打开 game/index.html）。
   const isMulti = Boolean(scope);
 
@@ -89,6 +91,9 @@
       if (!SCOPE_PATTERN.test(scope) || !requestedBinId) return null;
       const prefix = `multi-game:${scope}:`;
       const raw = root.localStorage;
+      // 先看 URL 内联的 bin_hex：这是我们多开时的主通道，
+      // 不能因为隔离存储里没有种子就直接判失败
+      if (inlineHex) return { binId: requestedBinId, hex: inlineHex };
       if (raw.getItem(`${prefix}current_bin_id`) !== requestedBinId) {
         return null;
       }
@@ -100,6 +105,12 @@
     const hex = root.localStorage.getItem(`bin_data_${binId}`);
     return hex ? { binId, hex } : null;
   }
+
+  // 配置开关：skipH5Auth=false 时完全不接管 /api/h5/*，交给官方 session-gate
+  const skipH5Auth = root.ALT_CONFIG
+    ? root.ALT_CONFIG.skipH5Auth !== false
+    : true;
+  if (!skipH5Auth) return;
 
   const bin = resolveBin();
   if (!bin) {
@@ -133,10 +144,37 @@
     heartbeatIntervalSeconds: 300,
     serverId: "",
   };
+  const sessionJson = JSON.stringify(session);
   try {
-    root.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // sessionStorage 不可用时仍可依赖 fetch 拦截兜底。
+    root.sessionStorage.setItem(SESSION_KEY, sessionJson);
+  } catch (error) {
+    // 多开时 sessionStorage（每标签 5MB）很容易被前面的实例写满，
+    // 这里做内存兜底：让 session-gate 依然能通过 getItem 读到合法会话。
+    try {
+      root.sessionStorage.removeItem(SESSION_KEY);
+      root.sessionStorage.setItem(SESSION_KEY, sessionJson);
+    } catch {
+      var storageRef = root.sessionStorage;
+      var originalGet = storageRef.getItem.bind(storageRef);
+      var originalRemove = storageRef.removeItem.bind(storageRef);
+      try {
+        Object.defineProperty(storageRef, "getItem", {
+          configurable: true,
+          value: function (key) {
+            return key === SESSION_KEY ? sessionJson : originalGet(key);
+          },
+        });
+        Object.defineProperty(storageRef, "removeItem", {
+          configurable: true,
+          value: function (key) {
+            if (key === SESSION_KEY) return;
+            originalRemove(key);
+          },
+        });
+      } catch {
+        /* 兜底失败就只能依赖 session-gate 的原生提示 */
+      }
+    }
   }
 
   // 2) 拦截 /api/h5/ 授权接口，返回本地构造的合法响应。
@@ -148,7 +186,7 @@
     } catch {
       // 非 URL 形态的请求直接放行。
     }
-    if (!url.startsWith("/api/h5/")) {
+    if (url.indexOf("/api/h5/") === -1) {
       return nativeFetch.apply(this, arguments);
     }
     const respond = (data) =>
@@ -180,11 +218,16 @@
 
   // 3) 多账号需要按 scope 隔离 localStorage；单账号直接使用原始存储。
   if (isMulti) {
+    // 内联 hex 时不写隔离存储：账号来自 URL，写种子只会白占配额
     const bridge = root.MultiGameStorageBridge;
     try {
       if (!bridge?.install) throw new Error("storage bridge unavailable");
       bridge.install(root, scope);
-      if (root.localStorage.getItem("current_bin_id") !== bin.binId) {
+      // 有内联 hex 时账号不依赖隔离存储，种子写不进去也不影响登录
+      if (
+        !inlineHex &&
+        root.localStorage.getItem("current_bin_id") !== bin.binId
+      ) {
         throw new Error("account seed missing after install");
       }
     } catch {

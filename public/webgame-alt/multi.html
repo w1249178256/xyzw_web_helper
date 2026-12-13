@@ -1,0 +1,1390 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>多开工作台</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        background: #0b141b;
+        color: #e6f4f2;
+        font: 13px/1.5 "Microsoft YaHei", system-ui, sans-serif;
+      }
+      /* 左侧账号栏 */
+      aside {
+        width: 280px;
+        flex: 0 0 280px;
+        border-right: 1px solid rgba(200, 240, 255, 0.12);
+        display: flex;
+        flex-direction: column;
+        background: #0d1a23;
+      }
+      aside h1 {
+        margin: 0;
+        padding: 12px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        border-bottom: 1px solid rgba(200, 240, 255, 0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      aside h1 .ops {
+        display: flex;
+        gap: 6px;
+      }
+      aside h1 button {
+        background: #16323f;
+        border: 1px solid #2b5b6b;
+        color: #bfe6ea;
+        border-radius: 6px;
+        padding: 2px 8px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      aside h1 button:hover {
+        background: #1d4455;
+      }
+      #groups {
+        padding: 8px 8px 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        border-bottom: 1px solid rgba(200, 240, 255, 0.08);
+      }
+      .grp {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: rgba(63, 191, 156, 0.08);
+        border: 1px solid rgba(63, 191, 156, 0.25);
+        font-size: 12px;
+      }
+      .grp .grp-top {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .grp .grp-members {
+        font-size: 11px;
+        color: #9ec7c0;
+        line-height: 1.6;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        word-break: break-all;
+      }
+      .grp .grp-members.empty {
+        color: #6f8b95;
+        font-style: italic;
+      }
+      .grp .gn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .grp .cnt { font-size: 10px; color: #8fb3bd; }
+      .grp button {
+        background: #1f6f5c;
+        border: 1px solid #2f9d83;
+        color: #dcfff6;
+        border-radius: 6px;
+        padding: 2px 8px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .mp-modal {
+        position: fixed; inset: 0; background: #000a; z-index: 9999;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .mp-modal-box {
+        width: min(420px, 92vw); max-height: 80vh; overflow: auto;
+        background: #0f2230; border: 1px solid #2b5b6b; border-radius: 12px;
+        padding: 14px 16px; color: #e6f4f2;
+      }
+      .mp-modal-box h3 { margin: 0 0 6px; font-size: 14px; }
+      .mp-modal-tip { margin: 0 0 10px; font-size: 11px; color: #8fb3bd; }
+      .mp-modal-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+      .mp-modal-row { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px;
+        border-radius: 6px; background: rgba(255,255,255,.03); }
+      .mp-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+      .mp-modal-actions button {
+        background: #17313d; border: 1px solid #2b5b6b; color: #bfe6ea;
+        border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px;
+      }
+      .mp-modal-actions button.primary { background: #1f6f5c; border-color: #2f9d83; color: #dcfff6; }
+      #add-group {
+        width: 100%; margin-top: 4px; background: #17313d; border: 1px dashed #2b5b6b;
+        color: #bfe6ea; border-radius: 8px; padding: 6px; cursor: pointer; font-size: 12px;
+      }
+      #import-msg {
+        padding: 6px 12px 0;
+        font-size: 11px;
+        color: #8fd6c6;
+        min-height: 16px;
+      }
+      .acc {
+        cursor: grab;
+      }
+      .acc.dragging {
+        opacity: 0.4;
+      }
+      .acc.over {
+        border-color: #3fbf9c;
+        background: rgba(63, 191, 156, 0.12);
+      }
+      .acc .grip {
+        color: #55707c;
+        font-size: 12px;
+        user-select: none;
+      }
+      #accounts {
+        flex: 1;
+        overflow: auto;
+        padding: 8px;
+      }
+      .acc {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(200, 240, 255, 0.08);
+        margin-bottom: 6px;
+      }
+      .acc .nm {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      .acc .tag {
+        font-size: 10px;
+        color: #8fb3bd;
+      }
+      .acc button {
+        background: #1f6f5c;
+        border: 1px solid #2f9d83;
+        color: #dcfff6;
+        border-radius: 6px;
+        padding: 2px 8px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .acc button:disabled {
+        opacity: 0.45;
+        cursor: default;
+        background: #33414a;
+        border-color: #44525c;
+      }
+      #empty {
+        color: #8fb3bd;
+        font-size: 12px;
+        padding: 10px;
+        line-height: 1.7;
+      }
+      /* 右侧网格 */
+      #stage {
+        flex: 1;
+        min-width: 0;
+        overflow: auto;
+        padding: 12px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 360px));
+        gap: 12px;
+        align-content: start;
+        justify-content: center;
+      }
+      #stage .hint {
+        grid-column: 1 / -1;
+        color: #7f9aa5;
+        font-size: 13px;
+        text-align: center;
+        padding-top: 18vh;
+        line-height: 2;
+      }
+      .pane {
+        width: 360px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #05121a;
+        border: 1px solid rgba(140, 220, 255, 0.18);
+        box-shadow: 0 8px 26px #0007;
+        display: flex;
+        flex-direction: column;
+      }
+      .pane.full {
+        position: fixed;
+        inset: 12px;
+        width: auto;
+        z-index: 9999;
+      }
+      .pane.full iframe {
+        aspect-ratio: auto;
+        height: calc(100vh - 60px);
+      }
+      .pane header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 8px;
+        background: #0d1f2a;
+        border-bottom: 1px solid rgba(140, 220, 255, 0.12);
+        font-size: 12px;
+      }
+      .pane header .t {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pane header .status {
+        font-size: 11px;
+        color: #f0c674;
+        flex-shrink: 0;
+      }
+      .pane header button {
+        background: #132a36;
+        border: 1px solid #275061;
+        color: #bfe6ea;
+        border-radius: 5px;
+        padding: 1px 7px;
+        cursor: pointer;
+        font-size: 11px;
+      }
+      .pane iframe {
+        width: 100%;
+        aspect-ratio: 9 / 16;
+        border: 0;
+        background: #000;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1>
+        <span>多开账号</span>
+        <span class="ops">
+          <button id="purge">清缓存</button>
+          <button id="refresh">刷新</button>
+        </span>
+      </h1>
+      <div id="import-msg"></div>
+      <div id="groups"></div>
+      <div id="accounts"><div id="empty">正在读取账号…</div></div>
+    </aside>
+    <main id="stage">
+      <div class="hint">
+        左侧选择一个账号开始<br />
+        <span style="font-size: 12px; opacity: 0.75"
+          >每个窗口 360×640，独立存储域，切号/存档互不影响</span
+        >
+      </div>
+    </main>
+
+    <script src="./assets/lz4.js"></script>
+    <script>
+      (function () {
+        "use strict";
+
+        var DB_NAME = "xyzw";
+        var DB_VERSION = 1;
+        var STORE = "tokens";
+        // 窗口上限：可在地址后加 ?max=12 覆盖，默认 12（每窗口一个完整 Cocos 实例，吃内存）
+        // 单标签页内实测只能稳定跑 3 个（同标签共享 5MB 存储 + 单实例资源争抢），
+        // 超过就自动"溢出"到新标签页继续开，用 ?group= 覆盖本组容量
+        var GROUP_SIZE = (function () {
+          var fromConfig = Number(
+            (window.ALT_CONFIG && window.ALT_CONFIG.groupSize) || 0,
+          );
+          if (fromConfig > 0) return Math.min(6, Math.floor(fromConfig));
+          var fromUrl = Number(
+            new URLSearchParams(location.search).get("group") || 0,
+          );
+          return fromUrl > 0 ? Math.min(6, Math.floor(fromUrl)) : 3;
+        })();
+
+        var MAX_PANES = (function () {
+          var fromUrl = Number(
+            new URLSearchParams(location.search).get("max") || 0,
+          );
+          if (fromUrl > 0) return Math.min(24, Math.floor(fromUrl));
+          return 12;
+        })();
+        var ORDER_KEY = "mp_account_order";
+
+        var accountsEl = document.getElementById("accounts");
+        var stage = document.getElementById("stage");
+        var refreshBtn = document.getElementById("refresh");
+        var panes = [];
+        var currentList = [];
+
+        function safeGet(key) {
+          try {
+            return localStorage.getItem(key);
+          } catch (e) {
+            return null;
+          }
+        }
+        var lastSetError = "";
+        function safeSet(key, value) {
+          try {
+            localStorage.setItem(key, value);
+            return true;
+          } catch (e) {
+            lastSetError = (e && e.name ? e.name + ": " : "") + (e && e.message ? e.message : String(e));
+            return false;
+          }
+        }
+
+        function openDb() {
+          return new Promise(function (resolve, reject) {
+            var req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = function () {
+              var db = req.result;
+              if (!db.objectStoreNames.contains(STORE)) {
+                var store = db.createObjectStore(STORE, { keyPath: "id" });
+                store.createIndex("by-created", "createdAt");
+              }
+            };
+            req.onsuccess = function () {
+              resolve(req.result);
+            };
+            req.onerror = function () {
+              reject(req.error);
+            };
+          });
+        }
+
+        function readOrderIds() {
+          try {
+            var raw = localStorage.getItem(ORDER_KEY);
+            var list = raw ? JSON.parse(raw) : [];
+            return Array.isArray(list) ? list : [];
+          } catch (e) {
+            return [];
+          }
+        }
+
+        /** 上号器里显示的账号名存在 bin_file_list（[{id,name,size}]），优先用它 */
+        function readBinListNames() {
+          try {
+            var raw = localStorage.getItem("bin_file_list");
+            var list = raw ? JSON.parse(raw) : [];
+            var map = {};
+            (Array.isArray(list) ? list : []).forEach(function (item) {
+              if (item && item.id) map[item.id] = String(item.name || "").trim();
+            });
+            return map;
+          } catch (e) {
+            return {};
+          }
+        }
+
+        /** 与「Token 管理」完全同源：localStorage.gameTokens + tokenSortConfig */
+        function loadAccounts() {
+          var tokens = [];
+          try {
+            var raw = localStorage.getItem("gameTokens");
+            tokens = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(tokens)) tokens = [];
+          } catch (e) {
+            tokens = [];
+          }
+
+          var cfg = { field: "createdAt", direction: "asc" };
+          try {
+            var saved = localStorage.getItem("tokenSortConfig");
+            if (saved) cfg = Object.assign(cfg, JSON.parse(saved));
+          } catch (e) {
+            /* 用默认值 */
+          }
+
+          var list = tokens
+            .filter(function (token) {
+              return token && token.id;
+            })
+            .map(function (token, index) {
+              return {
+                id: token.id,
+                name: String(token.name || "").trim() || "账号" + (index + 1),
+                token: token.token || "",
+                server: token.server || "",
+                createdAt: token.createdAt || "",
+                lastUsed: token.lastUsed || "",
+                order: index,
+              };
+            });
+
+          if (cfg.field === "manual") {
+            // 手动顺序 = gameTokens 原顺序
+            return Promise.resolve(list);
+          }
+
+          var dir = cfg.direction === "desc" ? -1 : 1;
+          var pick = function (item) {
+            switch (cfg.field) {
+              case "name":
+                return String(item.name).toLowerCase();
+              case "server":
+                return String(item.server).toLowerCase();
+              case "lastUsed":
+                return new Date(item.lastUsed || 0).getTime();
+              case "createdAt":
+              default:
+                return new Date(item.createdAt || 0).getTime();
+            }
+          };
+          return Promise.resolve(
+            list.sort(function (a, b) {
+              var va = pick(a);
+              var vb = pick(b);
+              if (va < vb) return -1 * dir;
+              if (va > vb) return 1 * dir;
+              return a.order - b.order;
+            }),
+          );
+        }
+
+        /* 多开窗口会把 bin 写进 multi-game:<scope>:*，十几个窗口叠加很容易
+           把 5MB 配额写满（QuotaExceededError），届时新窗口连种子都写不进去。
+           打开工作台/点「清缓存」时清掉历史残留。 */
+        /** 关窗即清：只删这个 scope 下的键（借鉴在线游戏的 closeMultiGameSession） */
+        function purgeScope(scope) {
+          var prefix = "multi-game:" + scope + ":";
+          var dead = [];
+          try {
+            for (var i = 0; i < localStorage.length; i += 1) {
+              var key = localStorage.key(i);
+              if (key && key.indexOf(prefix) === 0) dead.push(key);
+            }
+            for (var j = 0; j < dead.length; j += 1) {
+              localStorage.removeItem(dead[j]);
+            }
+          } catch (e) {
+            /* ignore */
+          }
+        }
+
+        function purgeScopes() {
+          var dead = [];
+          try {
+            for (var i = 0; i < localStorage.length; i += 1) {
+              var key = localStorage.key(i);
+              if (key && key.indexOf("multi-game:") === 0) dead.push(key);
+            }
+            for (var j = 0; j < dead.length; j += 1) {
+              localStorage.removeItem(dead[j]);
+            }
+          } catch (e) {
+            /* ignore */
+          }
+          return dead.length;
+        }
+
+        function storageUsageKb() {
+          var total = 0;
+          try {
+            for (var i = 0; i < localStorage.length; i += 1) {
+              var key = localStorage.key(i);
+              var value = localStorage.getItem(key) || "";
+              total += (key.length + value.length) * 2;
+            }
+          } catch (e) {
+            return 0;
+          }
+          return Math.round(total / 1024);
+        }
+
+        /* ---------------- 分组配置（可自由编辑） ---------------- */
+        var GROUPS_KEY = "mp_groups_v1";
+        var groupConfig = [];   // [[id,id,id], [id,id]]
+
+        function loadGroupConfig(list) {
+          var known = {};
+          list.forEach(function (item) {
+            known[item.id] = true;
+          });
+          var saved = null;
+          try {
+            var raw = localStorage.getItem(GROUPS_KEY);
+            saved = raw ? JSON.parse(raw) : null;
+          } catch (e) {
+            saved = null;
+          }
+          if (Array.isArray(saved)) {
+            groupConfig = saved
+              .map(function (ids) {
+                return (Array.isArray(ids) ? ids : []).filter(function (id) {
+                  return known[id];
+                });
+              })
+              .filter(function (ids) {
+                return ids.length > 0;
+              });
+          } else {
+            // 首次：按列表顺序每 GROUP_SIZE 个一组
+            groupConfig = [];
+            for (var i = 0; i < list.length; i += GROUP_SIZE) {
+              groupConfig.push(
+                list.slice(i, i + GROUP_SIZE).map(function (item) {
+                  return item.id;
+                }),
+              );
+            }
+          }
+          saveGroupConfig();
+        }
+
+        function saveGroupConfig() {
+          try {
+            localStorage.setItem(GROUPS_KEY, JSON.stringify(groupConfig));
+          } catch (e) {
+            /* ignore */
+          }
+        }
+
+        function accountById(id) {
+          return currentList.find(function (item) {
+            return item.id === id;
+          });
+        }
+
+        function renderGroups() {
+          var box = document.getElementById("groups");
+          if (!box) return;
+          box.replaceChildren();
+
+          groupConfig.forEach(function (ids, index) {
+            var items = ids
+              .map(accountById)
+              .filter(Boolean);
+            var opened = items.filter(function (item) {
+              return panes.some(function (p) {
+                return p.binId === item.id;
+              });
+            }).length;
+
+            var el = document.createElement("div");
+            el.className = "grp";
+
+            var gn = document.createElement("span");
+            gn.className = "gn";
+            gn.textContent = "组 " + (index + 1);
+            gn.title = items
+              .map(function (item) {
+                return item.name;
+              })
+              .join(" / ") || "空分组";
+
+            var cnt = document.createElement("span");
+            cnt.className = "cnt";
+            cnt.textContent = opened + "/" + items.length;
+
+            var openBtn = document.createElement("button");
+            openBtn.textContent = "打开";
+            openBtn.addEventListener("click", function () {
+              var targets = items
+                .filter(function (item) {
+                  return item.token;
+                })
+                .map(function (item) {
+                  return item.id;
+                });
+              if (!targets.length) {
+                setImportMsg("该组账号没有 BIN 数据");
+                return;
+              }
+              openGroup(targets, "组 " + (index + 1));
+            });
+
+            var editBtn = document.createElement("button");
+            editBtn.textContent = "编辑";
+            editBtn.addEventListener("click", function () {
+              openGroupEditor(index);
+            });
+
+            var delBtn = document.createElement("button");
+            delBtn.textContent = "×";
+            delBtn.title = "删除该组";
+            delBtn.addEventListener("click", function () {
+              groupConfig.splice(index, 1);
+              saveGroupConfig();
+              renderGroups();
+            });
+
+            var top = document.createElement("div");
+            top.className = "grp-top";
+            top.appendChild(gn);
+            top.appendChild(cnt);
+            top.appendChild(openBtn);
+            top.appendChild(editBtn);
+            top.appendChild(delBtn);
+
+            var members = document.createElement("div");
+            members.className = "grp-members" + (items.length ? "" : " empty");
+            members.textContent = items.length
+              ? items
+                  .map(function (item) {
+                    return item.name;
+                  })
+                  .join(" · ")
+              : "（空分组，点「编辑」添加账号）";
+            members.title = members.textContent;
+
+            el.appendChild(top);
+            el.appendChild(members);
+            box.appendChild(el);
+          });
+
+          var addBtn = document.createElement("button");
+          addBtn.id = "add-group";
+          addBtn.textContent = "＋ 新建分组";
+          addBtn.addEventListener("click", function () {
+            groupConfig.push([]);
+            saveGroupConfig();
+            renderGroups();
+            openGroupEditor(groupConfig.length - 1);
+          });
+          box.appendChild(addBtn);
+        }
+
+        /* ---------------- 分组编辑弹窗 ---------------- */
+        function openGroupEditor(index) {
+          var ids = groupConfig[index] || [];
+          var overlay = document.createElement("div");
+          overlay.className = "mp-modal";
+          var box = document.createElement("div");
+          box.className = "mp-modal-box";
+
+          var title = document.createElement("h3");
+          title.textContent = "编辑 组 " + (index + 1);
+
+          var tip = document.createElement("p");
+          tip.className = "mp-modal-tip";
+          tip.textContent = "勾选要放进该组的账号（建议 ≤ " + GROUP_SIZE + " 个）";
+
+          var ul = document.createElement("div");
+          ul.className = "mp-modal-list";
+          currentList.forEach(function (item) {
+            var row = document.createElement("label");
+            row.className = "mp-modal-row";
+            var cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.value = item.id;
+            cb.checked = ids.indexOf(item.id) >= 0;
+            var span = document.createElement("span");
+            span.textContent = item.name + (item.token ? "" : "（无 BIN）");
+            row.appendChild(cb);
+            row.appendChild(span);
+            ul.appendChild(row);
+          });
+
+          var actions = document.createElement("div");
+          actions.className = "mp-modal-actions";
+          var save = document.createElement("button");
+          save.className = "primary";
+          save.textContent = "保存";
+          save.addEventListener("click", function () {
+            var picked = [];
+            ul.querySelectorAll("input:checked").forEach(function (cb) {
+              picked.push(cb.value);
+            });
+            groupConfig[index] = picked;
+            saveGroupConfig();
+            overlay.remove();
+            renderGroups();
+            setImportMsg("组 " + (index + 1) + " 已保存（" + picked.length + " 个账号）");
+          });
+          var cancel = document.createElement("button");
+          cancel.textContent = "取消";
+          cancel.addEventListener("click", function () {
+            overlay.remove();
+          });
+          actions.appendChild(cancel);
+          actions.appendChild(save);
+
+          box.appendChild(title);
+          box.appendChild(tip);
+          box.appendChild(ul);
+          box.appendChild(actions);
+          overlay.appendChild(box);
+          overlay.addEventListener("click", function (event) {
+            if (event.target === overlay) overlay.remove();
+          });
+          document.body.appendChild(overlay);
+        }
+
+        function openGroup(ids, name) {
+          var url =
+            "./multi.html?openIds=" +
+            encodeURIComponent(ids.join(",")) +
+            "&gname=" +
+            encodeURIComponent(name || "");
+          var win = window.open(url, "_blank");
+          if (!win) {
+            setImportMsg("浏览器拦截了新窗口，请允许弹窗后重试");
+            return;
+          }
+          setImportMsg("已在新标签页打开 " + (name || "分组") + "（" + ids.length + " 个）");
+        }
+
+        function render(list) {
+          currentList = list;
+          loadGroupConfig(list);
+          renderGroups();
+          accountsEl.replaceChildren();
+          if (!list.length) {
+            var tip = document.createElement("div");
+            tip.id = "empty";
+            tip.textContent = "还没有缓存账号，请先用上号器导入 BIN";
+            accountsEl.appendChild(tip);
+            return;
+          }
+          list.forEach(function (account, index) {
+            var opened = panes.some(function (p) {
+              return p.binId === account.id;
+            });
+            var el = document.createElement("div");
+            el.className = "acc";
+            var nm = document.createElement("span");
+            nm.className = "nm";
+            nm.textContent = account.name;
+            nm.title = account.name;
+            el.appendChild(nm);
+            if (!account.token) {
+              var tag = document.createElement("span");
+              tag.className = "tag";
+              tag.textContent = "无 BIN";
+              tag.title = "该账号还没有本地 BIN 缓存，先在游戏内上号器切换一次";
+              el.appendChild(tag);
+            }
+            var btn = document.createElement("button");
+            btn.textContent = opened ? "已开" : "+";
+            btn.disabled = !account.token || opened;
+            btn.addEventListener("click", function () {
+              addPane(account);
+            });
+            el.appendChild(btn);
+            accountsEl.appendChild(el);
+          });
+        }
+
+        /* ---------------- 拖拽排序 ---------------- */
+        var dragId = "";
+
+        function bindDrag(el) {
+          el.addEventListener("dragstart", function (event) {
+            dragId = el.dataset.id;
+            el.classList.add("dragging");
+            try {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", dragId);
+            } catch (e) {}
+          });
+          el.addEventListener("dragend", function () {
+            el.classList.remove("dragging");
+            var over = accountsEl.querySelectorAll(".acc.over");
+            for (var i = 0; i < over.length; i += 1) over[i].classList.remove("over");
+            dragId = "";
+          });
+          el.addEventListener("dragover", function (event) {
+            event.preventDefault();
+            if (el.dataset.id !== dragId) el.classList.add("over");
+          });
+          el.addEventListener("dragleave", function () {
+            el.classList.remove("over");
+          });
+          el.addEventListener("drop", function (event) {
+            event.preventDefault();
+            el.classList.remove("over");
+            var fromId = dragId;
+            var toId = el.dataset.id;
+            if (!fromId || fromId === toId) return;
+            var ids = currentList.map(function (item) {
+              return item.id;
+            });
+            var from = ids.indexOf(fromId);
+            var to = ids.indexOf(toId);
+            if (from < 0 || to < 0) return;
+            ids.splice(from, 1);
+            ids.splice(to, 0, fromId);
+            try {
+              localStorage.setItem(ORDER_KEY, JSON.stringify(ids));
+            } catch (e) {}
+            refresh();
+          });
+        }
+
+        function randomScope() {
+          var bytes = new Uint8Array(16);
+          crypto.getRandomValues(bytes);
+          var hex = "";
+          for (var i = 0; i < bytes.length; i += 1) {
+            hex += bytes[i].toString(16).padStart(2, "0");
+          }
+          return "mg-" + hex;
+        }
+
+        async function addPane(account) {
+          if (panes.length >= GROUP_SIZE) {
+            window.open(
+              "./multi.html?open=" + encodeURIComponent(account.id),
+              "_blank",
+            );
+            setImportMsg(
+              "已在新标签页继续打开：" +
+                account.name +
+                "（单页最多 " +
+                GROUP_SIZE +
+                " 个，防止存储配额打满）",
+            );
+            return;
+          }
+          if (panes.length >= MAX_PANES) {
+            alert(
+              "最多同时开 " +
+                MAX_PANES +
+                " 个窗口（可在地址后加 ?max=16 调大）",
+            );
+            return;
+          }
+          var hex = "";
+          try {
+            hex = tokenToHex(account.token);
+          } catch (e) {
+            hex = "";
+          }
+          // token 字段缺失时，回退到 IndexedDB 里按 tokenId 存的原始 BIN
+          if (!hex) {
+            var row = await dbGet(account.id);
+            if (row && row.data) {
+              try {
+                hex = bytesToHex(
+                  convertToLx(new Uint8Array(row.data)).bytes,
+                );
+              } catch (e) {
+                hex = "";
+              }
+            }
+          }
+          if (!hex) {
+            alert(
+              "该账号没有可用的 BIN 数据。\n" +
+                "token 长度: " +
+                String(account.token || "").length +
+                "\n开头: " +
+                String(account.token || "").slice(0, 24),
+            );
+            return;
+          }
+          var scope = randomScope();
+          var prefix = "multi-game:" + scope + ":";
+          // 不再往 localStorage 写 bin 副本：账号走 URL 内联，避免 5MB 配额被打满
+          var writeOk1 = true;
+          var writeOk2 = true;
+
+
+          var pane = document.createElement("section");
+          pane.className = "pane";
+          pane.innerHTML =
+            '<header><span class="t"></span><span class="status"></span>' +
+            '<button data-act="full">全屏</button>' +
+            '<button data-act="restart">重启</button>' +
+            '<button data-act="close">关闭</button></header>' +
+            '<iframe title="游戏窗口"></iframe>';
+          pane.querySelector(".t").textContent = account.name;
+          var iframe = pane.querySelector("iframe");
+          // 顺序加载：多个 Cocos 实例同时拉资源会互相抢带宽/卡在加载资源
+          enqueueLoad(
+            iframe,
+            "./index.html?scope=" +
+              scope +
+              "&bin_id=" +
+              encodeURIComponent(account.id) +
+              "&bin_hex=" +
+              encodeURIComponent(hex),
+            scope,
+          );
+
+          pane
+            .querySelector('[data-act="close"]')
+            .addEventListener("click", function () {
+              panes = panes.filter(function (p) {
+                return p.el !== pane;
+              });
+              purgeScope(scope);
+              pane.remove();
+              if (!panes.length) showHint();
+              refresh();
+            });
+          pane
+            .querySelector('[data-act="restart"]')
+            .addEventListener("click", function () {
+              // 换一个 scope 重新加载，等价于关掉再开，但保留窗口位置
+              var nextScope = randomScope();
+              var nextUrl =
+                "./index.html?scope=" +
+                nextScope +
+                "&bin_id=" +
+                encodeURIComponent(account.id) +
+                "&bin_hex=" +
+                encodeURIComponent(hex);
+              purgeScope(scope);
+              scope = nextScope;
+              enqueueLoad(pane.querySelector("iframe"), nextUrl, nextScope);
+            });
+          pane
+            .querySelector('[data-act="full"]')
+            .addEventListener("click", function (event) {
+              pane.classList.toggle("full");
+              event.target.textContent = pane.classList.contains("full")
+                ? "还原"
+                : "全屏";
+            });
+
+          hideHint();
+          stage.appendChild(pane);
+          panes.push({ el: pane, binId: account.id, scope: scope });
+          refresh();
+        }
+
+        /* 顺序加载：等上一个窗口真正「进入游戏」（收到 bridge ready）再放下一个。
+           只等 iframe load 是不够的 —— 那只是 HTML 加载完，6 个实例会同时抢资源。 */
+        var loadQueue = [];
+        var loadingScope = "";
+
+        function enqueueLoad(iframe, url, scope) {
+          loadQueue.push({ iframe: iframe, url: url, scope: scope });
+          runQueue();
+        }
+
+        function runQueue() {
+          if (loadingScope || !loadQueue.length) return;
+          var job = loadQueue.shift();
+          loadingScope = job.scope;
+          if (job.iframe.dataset) job.iframe.dataset.scope = job.scope;
+          setPaneStatus(job.iframe, "加载中…");
+
+          var finished = false;
+          var finish = function () {
+            if (finished) return;
+            finished = true;
+            setPaneStatus(job.iframe, "");
+            loadingScope = "";
+            // 留 2 秒给上一个实例稳定，再放下一个
+            setTimeout(runQueue, 2000);
+          };
+
+          // ready 由 local-bootstrap 在场景就绪后 postMessage 过来
+          var onMessage = function (event) {
+            var data = event.data;
+            if (!data || data.channel !== "multi-game") return;
+            if (data.scope !== job.scope) return;
+            if (data.type === "ready" || data.type === "fatal") {
+              window.removeEventListener("message", onMessage);
+              finish();
+            }
+          };
+          window.addEventListener("message", onMessage);
+
+          // 兜底：60 秒还没 ready 也放行，避免队列永久卡住
+          setTimeout(function () {
+            window.removeEventListener("message", onMessage);
+            finish();
+          }, 60000);
+
+          job.iframe.src = job.url;
+        }
+
+        function setPaneStatus(iframe, text) {
+          var head = iframe.closest(".pane");
+          var t = head && head.querySelector(".status");
+          if (t) t.textContent = text || "";
+        }
+
+        function hideHint() {
+          var hint = stage.querySelector(".hint");
+          if (hint) hint.remove();
+        }
+
+        function showHint() {
+          if (stage.querySelector(".hint")) return;
+          var hint = document.createElement("div");
+          hint.className = "hint";
+          hint.innerHTML =
+            "左侧选择一个账号开始<br><span style=\"font-size:12px;opacity:.75\">每个窗口 360×640，独立存储域，切号/存档互不影响</span>";
+          stage.appendChild(hint);
+        }
+
+        /* ---------------- 批量导入 BIN ---------------- */
+        function upsertBinListEntry(id, name, byteLength) {
+          var list = [];
+          try {
+            var raw = localStorage.getItem("bin_file_list");
+            list = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(list)) list = [];
+          } catch (e) {
+            list = [];
+          }
+          var size =
+            byteLength > 1024
+              ? (byteLength / 1024).toFixed(1) + " KB"
+              : byteLength + " B";
+          var hit = null;
+          for (var i = 0; i < list.length; i += 1) {
+            if (list[i] && list[i].id === id) {
+              hit = list[i];
+              break;
+            }
+          }
+          if (hit) {
+            hit.name = name;
+            hit.byteLength = byteLength;
+            hit.size = size;
+          } else {
+            list.push({
+              id: id,
+              name: name,
+              byteLength: byteLength,
+              size: size,
+              order: list.length,
+            });
+          }
+          try {
+            localStorage.setItem("bin_file_list", JSON.stringify(list));
+          } catch (e) {}
+        }
+
+        function extractKey(bytes) {
+          return (
+            (((bytes[2] >> 6) & 1) << 7) |
+            (((bytes[2] >> 4) & 1) << 6) |
+            (((bytes[2] >> 2) & 1) << 5) |
+            ((bytes[2] & 1) << 4) |
+            (((bytes[3] >> 6) & 1) << 3) |
+            (((bytes[3] >> 4) & 1) << 2) |
+            (((bytes[3] >> 2) & 1) << 1) |
+            (bytes[3] & 1)
+          );
+        }
+
+        function encodeKey(bytes, r) {
+          bytes[2] =
+            (bytes[2] & 0b10101010) |
+            (((r >> 7) & 1) << 6) |
+            (((r >> 6) & 1) << 4) |
+            (((r >> 5) & 1) << 2) |
+            ((r >> 4) & 1);
+          bytes[3] =
+            (bytes[3] & 0b10101010) |
+            (((r >> 3) & 1) << 6) |
+            (((r >> 2) & 1) << 4) |
+            (((r >> 1) & 1) << 2) |
+            (r & 1);
+        }
+
+        function xDecrypt(buf) {
+          var input = new Uint8Array(buf);
+          var key = extractKey(input);
+          var out = new Uint8Array(input);
+          for (var i = out.length; --i >= 4; ) out[i] ^= key;
+          return out.subarray(4);
+        }
+
+        function lxEncrypt(plain) {
+          var lz4 = window.lz4js;
+          if (!lz4 || typeof lz4.compress !== "function") {
+            throw new Error("lz4 未加载，无法转换 px 格式");
+          }
+          var compressed = lz4.compress(plain);
+          var out = new Uint8Array(
+            compressed instanceof Uint8Array
+              ? compressed
+              : new Uint8Array(compressed),
+          );
+          var r = 2 + ~~(Math.random() * 248);
+          for (var n = Math.min(out.length, 100); --n >= 0; ) out[n] ^= r;
+          out[0] = 0x70;
+          out[1] = 0x6c;
+          encodeKey(out, r);
+          return out;
+        }
+
+        function convertToLx(buf) {
+          var bytes = new Uint8Array(buf);
+          if (bytes.length > 4 && bytes[0] === 0x70 && bytes[1] === 0x6c) {
+            return { bytes: bytes, format: "lx" };
+          }
+          if (bytes.length > 4 && bytes[0] === 0x70 && bytes[1] === 0x78) {
+            return { bytes: lxEncrypt(xDecrypt(bytes)), format: "px→lx" };
+          }
+          return { bytes: bytes, format: "原始" };
+        }
+
+        function bytesToHex(bytes) {
+          var out = "";
+          for (var i = 0; i < bytes.length; i += 1) {
+            out += bytes[i].toString(16).padStart(2, "0");
+          }
+          return out;
+        }
+
+        function normalizeBase64(value) {
+          return String(value || "")
+            .replace(/^data:.*base64,/, "")
+            .replace(/\s+/g, "")
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+        }
+
+        function base64ToBytes(base64) {
+          var binary = atob(normalizeBase64(base64));
+          var bytes = new Uint8Array(binary.length);
+          for (var i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          return bytes;
+        }
+
+        function hexToBytes(hex) {
+          var clean = String(hex || "").replace(/\s+/g, "");
+          var bytes = new Uint8Array(clean.length / 2);
+          for (var i = 0; i < bytes.length; i += 1) {
+            bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+          }
+          return bytes;
+        }
+
+        /**
+         * Token → lx hex。兼容三种来源：
+         * 1) 原始 BIN 的 base64（Token 管理正常存储形态）
+         * 2) 已经是 hex 字符串
+         * 3) px 格式（0x70 0x78）会自动转成 lx（0x70 0x6c）
+         */
+        function tokenToHex(token) {
+          var raw = String(token || "").trim();
+          if (!raw) return "";
+
+          var bytes = null;
+          var isHex = /^[0-9a-fA-F]+$/.test(raw) && raw.length % 2 === 0;
+          if (isHex) {
+            bytes = hexToBytes(raw);
+          } else {
+            try {
+              bytes = base64ToBytes(raw);
+            } catch (e) {
+              return "";
+            }
+          }
+          if (!bytes || !bytes.length) return "";
+          if (bytes.length > 4 && bytes[0] === 0x70 && bytes[1] === 0x6c) {
+            return bytesToHex(bytes); // 已经是 lx
+          }
+          try {
+            return bytesToHex(convertToLx(bytes).bytes);
+          } catch (e) {
+            return bytesToHex(bytes);
+          }
+        }
+
+        function hashId(bytes) {
+          var subtle = window.crypto && window.crypto.subtle;
+          if (!subtle || !subtle.digest) {
+            return Promise.resolve("bin-" + Date.now().toString(36));
+          }
+          return subtle
+            .digest("SHA-256", bytes)
+            .then(function (buf) {
+              var view = new Uint8Array(buf);
+              var hex = "";
+              for (var i = 0; i < 8; i += 1) {
+                hex += view[i].toString(16).padStart(2, "0");
+              }
+              return "bin-" + hex;
+            })
+            .catch(function () {
+              return "bin-" + Date.now().toString(36);
+            });
+        }
+
+        function dbGet(key) {
+          return openDb()
+            .then(function (db) {
+              return new Promise(function (resolve) {
+                var req = db
+                  .transaction(STORE, "readonly")
+                  .objectStore(STORE)
+                  .get(key);
+                req.onsuccess = function () {
+                  resolve(req.result || null);
+                };
+                req.onerror = function () {
+                  resolve(null);
+                };
+              }).then(function (row) {
+                db.close();
+                return row;
+              });
+            })
+            .catch(function () {
+              return null;
+            });
+        }
+
+        function dbPut(record) {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var req = db
+                .transaction(STORE, "readwrite")
+                .objectStore(STORE)
+                .put(record);
+              req.onsuccess = function () {
+                resolve(true);
+              };
+              req.onerror = function () {
+                reject(req.error);
+              };
+            }).then(function (ok) {
+              db.close();
+              return ok;
+            });
+          });
+        }
+
+        function setImportMsg(text) {
+          var el = document.getElementById("import-msg");
+          if (el) el.textContent = text || "";
+        }
+
+        async function importFiles(files) {
+          var list = Array.prototype.slice.call(files || []);
+          if (!list.length) return;
+          setImportMsg("正在导入 " + list.length + " 个文件…");
+          var ok = 0;
+          var failed = [];
+          for (var i = 0; i < list.length; i += 1) {
+            var file = list[i];
+            try {
+              if (!/\.bin$/i.test(file.name)) throw new Error("不是 .bin 文件");
+              var buffer = await file.arrayBuffer();
+              if (!buffer.byteLength) throw new Error("空文件");
+              var bytes = new Uint8Array(buffer);
+              var converted = convertToLx(buffer);
+              var id = await hashId(bytes);
+              var name = file.name.replace(/\.bin$/i, "").slice(0, 40);
+              var now = new Date();
+              await dbPut({
+                id: id,
+                data: buffer,
+                createdAt: now,
+                updatedAt: now,
+                metadata: {
+                  name: name,
+                  format: converted.format,
+                  source: "multi-workbench",
+                },
+              });
+              safeSet("bin_data_" + id, bytesToHex(converted.bytes));
+              upsertBinListEntry(id, name, buffer.byteLength);
+              ok += 1;
+            } catch (error) {
+              failed.push(file.name + "：" + (error.message || error));
+            }
+          }
+          setImportMsg(
+            "导入完成：成功 " +
+              ok +
+              " 个" +
+              (failed.length
+                ? "，失败 " + failed.length + " 个（" + failed[0] + "）"
+                : ""),
+          );
+          var input = document.getElementById("files");
+          if (input) input.value = "";
+          refresh();
+        }
+
+        var importBtn = document.getElementById("import");
+        var filesInput = document.getElementById("files");
+        if (importBtn && filesInput) {
+          importBtn.addEventListener("click", function () {
+            filesInput.click();
+          });
+          filesInput.addEventListener("change", function () {
+            importFiles(filesInput.files);
+          });
+        }
+
+        function refresh() {
+          loadAccounts().then(render);
+        }
+
+        // 从「分组」或「溢出」过来的账号：打开工作台后自动按顺序开窗
+        (function autoOpenFromUrl() {
+          var params = new URLSearchParams(location.search);
+          var idsParam = params.get("openIds") || "";
+          var targets = idsParam
+            ? idsParam.split(",").filter(Boolean)
+            : params.get("open")
+              ? [params.get("open")]
+              : [];
+          if (!targets.length) return;
+          var tries = 0;
+          var timer = setInterval(function () {
+            if (currentList && currentList.length) {
+              clearInterval(timer);
+              var hits = currentList.filter(function (item) {
+                return targets.indexOf(item.id) >= 0 && item.token;
+              });
+              if (!hits.length) {
+                setImportMsg("要打开的账号都不存在或没有 BIN 数据");
+                return;
+              }
+              hits.forEach(function (hit) {
+                if (!panes.some(function (p) { return p.binId === hit.id; })) {
+                  addPane(hit);
+                }
+              });
+              return;
+            }
+            if (++tries > 40) clearInterval(timer);
+          }, 250);
+        })();
+
+        var purged = purgeScopes();
+        if (purged > 0) {
+          setImportMsg(
+            "已清理 " + purged + " 条历史多开缓存，当前占用约 " + storageUsageKb() + " KB",
+          );
+        }
+
+        var purgeBtn = document.getElementById("purge");
+        if (purgeBtn) {
+          purgeBtn.addEventListener("click", function () {
+            var count = purgeScopes();
+            setImportMsg(
+              "已清理 " + count + " 条多开缓存，当前占用约 " + storageUsageKb() + " KB",
+            );
+          });
+        }
+
+        refreshBtn.addEventListener("click", refresh);
+        refresh();
+        setInterval(refresh, 20000);
+      })();
+    </script>
+  </body>
+</html>

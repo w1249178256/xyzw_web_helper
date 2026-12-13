@@ -49,9 +49,10 @@
     />
 
     <!-- Local helper: account seeding, storage isolation and /api/h5 stub. -->
+    <script src="./config.js"></script>
     <script src="./ws-trace.js"></script>
-    <script src="./multi-game-storage-bridge.js"></script>
-    <script src="./local-bootstrap.js"></script>
+    <script src="./multi-game-storage-bridge.js?v=20261213"></script>
+    <script src="./local-bootstrap.js?v=20261213c"></script>
 
     <!-- Browser bridge: loads the short-lived role session before game scripts start. -->
     <script src="./viewport-sync.js?v=20260810140000"></script>
@@ -98,7 +99,7 @@
     <!-- 注意：必须放在 body 末尾且 sh1.js 由它加载（不能静态引入），
          否则 sh1.js 在 head 里渲染面板时 body 不存在会报 appendChild null，
          而先渲染后播种又会让面板显示空列表 -->
-    <script src="./sh1-bridge.js?v=20260810140000" charset="utf-8"></script>
+    <script src="./sh1-bridge.js?v=20261213" charset="utf-8"></script>
 
     <!-- 从 m.html 进入游戏时不再注入左下角「返回上号器」悬浮按钮：
          APK 的 WebView 已支持系统返回键回退，浏览器也可用后退/手势；

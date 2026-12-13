@@ -196,8 +196,8 @@ const my_routes = [
         meta: { title: "在线游戏（自建）" },
         component: () => import("@/views/GameShell.vue"),
         props: {
-          src: "/webgame-alt/index.html",
-          label: "在线游戏（自建客户端 + 增强插件）",
+          src: "/webgame-alt/multi.html",
+          label: "在线游戏（自建 · 多开工作台）",
         },
       },
       // 增加自动路由引用

@@ -160,13 +160,12 @@
     if (switchTimer) root.clearTimeout(switchTimer);
     switchTimer = root.setTimeout(() => {
       switchTimer = 0;
-      if (lastLoginRequestAt >= switchArmedAt) {
-        console.log("[sh1-bridge] 引擎已重走登录流程，交给引擎完成切换");
-        return;
-      }
-      console.log(`[sh1-bridge] 引擎未重新登录，自动重载以生效新账号: ${binId}`);
+      // 实测：引擎内 SwitchRole 经常“看起来重登了”（有 authuser 请求）但实际
+      // 仍用旧 BIN 建连，导致切号不生效。BIN 变更本质上必须整页重载才能让
+      // local-bootstrap 重新播种，这里改为无条件重载，逻辑简单且确定。
+      console.log(`[sh1-bridge] 账号已切换，重载页面生效: ${binId}`);
       root.location.reload();
-    }, 4500);
+    }, 800);
   }
 
   let switchHooked = false;
