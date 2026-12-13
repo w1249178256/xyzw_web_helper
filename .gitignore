@@ -144,3 +144,7 @@ nul
 
 # 同步码临时存储（运行时生成，含加密后的 token）
 render-backend/data/
+
+# 运行时数据：登录白名单与登录记录（每次登录都会变），不进版本库
+render-backend/whitelist.json
+render-backend/whitelist.json.bak-*
