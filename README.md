@@ -235,7 +235,13 @@ pip install -r requirements.txt
 
 服务启动时会自动检查 `server/config.json`，如果不存在则创建默认配置（包含默认管理员账号）。
 
-> **注意**：默认管理员账号为 `admin`，密码为 `admin123`。建议首次登录后修改密码或创建新账号。
+> **默认管理员账号**：首次部署（`render-backend/whitelist.json` 不存在时）会按
+> `render-backend/whitelist.example.json` 初始化，默认账号 **`xyzw` / 密码 `123456`（管理员）**。
+> 请登录后立刻在「用户管理」里改密码。
+>
+> - `whitelist.json` 是运行时数据（含登录时间/IP），已被 `.gitignore` 忽略，不进版本库
+> - 想换初始账号：设 `.env` 的 `ADMIN_USER` / `ADMIN_PASSWORD`，或直接编辑 `whitelist.example.json`
+> - 登录验证的开关在 `render-backend/config.json` 的 `requireLogin`，也可以由管理员在「用户管理」页切换
 
 #### 3. 启动服务
 

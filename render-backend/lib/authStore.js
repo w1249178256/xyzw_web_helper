@@ -31,6 +31,8 @@ const USERS_FILE = path.join(DATA_DIR, "whitelist.json");
 
 /** 内置默认初始管理员（可用 .env 覆盖） */
 const DEFAULT_ADMIN_USER = "admin";
+/** 仓库里的默认账号模板（不含任何真实用户数据） */
+const EXAMPLE_FILE = path.join(DATA_DIR, "whitelist.example.json");
 const DEFAULT_ADMIN_PASSWORD = "admin123456";
 
 const SCRYPT_KEYLEN = 64;
@@ -57,6 +59,16 @@ function save(store) {
   fs.renameSync(tmp, USERS_FILE);
 }
 
+/** 读取默认账号模板；文件缺失或格式不对时返回空数组 */
+function loadExampleUsers() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(EXAMPLE_FILE, "utf8"));
+    return Array.isArray(parsed?.users) ? parsed.users : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * 首次启动（或用户列表为空）时建一个初始管理员。
  * 账号来源优先级：.env 的 ADMIN_USER / ADMIN_PASSWORD → 内置 admin / admin123456。
@@ -65,6 +77,21 @@ function save(store) {
 function ensureBootstrapUser() {
   const store = load();
   if (store.users.length) return store;
+
+  // 优先用仓库里的默认账号模板（xyzw），环境变量 ADMIN_USER 仍可覆盖
+  if (!process.env.ADMIN_USER) {
+    const seeded = loadExampleUsers();
+    if (seeded.length) {
+      store.users = seeded;
+      save(store);
+      console.log(
+        `[auth] 已按 whitelist.example.json 初始化默认账号: ${seeded
+          .map((u) => u.username)
+          .join(", ")}（默认密码 123456，请登录后立即修改）`,
+      );
+      return store;
+    }
+  }
 
   const username = (process.env.ADMIN_USER || DEFAULT_ADMIN_USER).trim();
   const password = process.env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;

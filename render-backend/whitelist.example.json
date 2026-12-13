@@ -1,0 +1,15 @@
+{
+  "_readme": "默认账号仅用于首次部署：账号 xyzw / 密码 123456（管理员）。登录后请立刻在「用户管理」里修改密码；也可以直接删掉本文件并设置 .env 的 ADMIN_USER/ADMIN_PASSWORD 让服务端自动重建。本文件是模板，实际生效的是同目录下的 whitelist.json（已被 .gitignore 忽略）。",
+  "users": [
+    {
+      "username": "xyzw",
+      "passHash": "711ce0862fbccfd43f4ece4c6da18eff34a079305d433f0c64c8e5b7f167446a580a627160af8af53cc05c1be72d20580ec3149b818b9eb896c867d18bea0392",
+      "salt": "bff63d6c4f4b7b1111928cbd1abe2c73",
+      "role": "admin",
+      "enabled": true,
+      "note": "默认管理员（模板账号，请尽快改密码）",
+      "createdAt": "2026-12-13T07:33:26.120Z",
+      "tokenEpoch": 1
+    }
+  ]
+}
