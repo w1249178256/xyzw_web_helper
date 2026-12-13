@@ -621,8 +621,32 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 // ==================== 用户认证（白名单） ====================
-// 默认强制登录；本地调试可设 REQUIRE_LOGIN=0 关掉，方便不登录直接调接口
-const REQUIRE_LOGIN = process.env.REQUIRE_LOGIN !== "0";
+// 登录验证开关，优先级：环境变量 REQUIRE_LOGIN > config.json.requireLogin > 默认 true
+// config.json 由使用者直接改，不需要重启参数；环境变量只用于临时覆盖
+const AUTH_CONFIG = (() => {
+  try {
+    return JSON.parse(
+      fs.readFileSync(new URL("./config.json", import.meta.url), "utf8"),
+    );
+  } catch {
+    return {};
+  }
+})();
+let REQUIRE_LOGIN = (() => {
+  if (process.env.REQUIRE_LOGIN !== undefined) {
+    return process.env.REQUIRE_LOGIN !== "0";
+  }
+  if (typeof AUTH_CONFIG.requireLogin === "boolean") {
+    return AUTH_CONFIG.requireLogin;
+  }
+  return true;
+})();
+console.log(
+  `[auth] 登录验证: ${REQUIRE_LOGIN ? "开启" : "关闭"}` +
+    (process.env.REQUIRE_LOGIN !== undefined
+      ? "（来自环境变量 REQUIRE_LOGIN）"
+      : "（来自 config.json）"),
+);
 
 function requireUser(req, res, next) {
   const payload = verifyToken(readUserToken(req));
@@ -706,6 +730,45 @@ app.get("/auth/probe", (req, res) => {
     auth: "on",
     time: new Date().toISOString(),
   });
+});
+
+/** 读取当前登录验证开关（管理员） */
+app.get("/auth/config", requireUser, requireAdmin, (req, res) => {
+  res.json({ requireLogin: REQUIRE_LOGIN });
+});
+
+/** 切换登录验证开关（管理员）：写回 config.json，立即生效 */
+app.patch("/auth/config", requireUser, requireAdmin, (req, res) => {
+  const next = req.body?.requireLogin;
+  if (typeof next !== "boolean") {
+    return res.status(400).json({ error: "requireLogin 必须是布尔值" });
+  }
+  const file = new URL("./config.json", import.meta.url);
+  let current = {};
+  try {
+    current = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    current = {};
+  }
+  current.requireLogin = next;
+  try {
+    fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`, "utf8");
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ error: `写入 config.json 失败：${error.message}` });
+  }
+  REQUIRE_LOGIN = next;
+  logAuth({
+    action: "config",
+    username: req.authUser?.username || "-",
+    ip: clientIp(req),
+    ua: req.headers["user-agent"] || "",
+    ok: true,
+    reason: `requireLogin=${next}`,
+  });
+  console.log(`[auth] 登录验证已切换为: ${next ? "开启" : "关闭"}`);
+  res.json({ requireLogin: REQUIRE_LOGIN });
 });
 
 app.get("/auth/me", requireUser, (req, res) => {
@@ -866,7 +929,10 @@ app.post("/api/sync/redeem", requireUser, (req, res) => {
 
 app.use("/api", createApiKeyMiddleware());
 // 业务接口额外要求登录（用户 token 走 x-user-token，不和 API Key 抢 Authorization）
-if (REQUIRE_LOGIN) app.use("/api", requireUser);
+// 动态判断：后台可以在运行时切换登录验证，无需重启
+app.use("/api", (req, res, next) =>
+  REQUIRE_LOGIN ? requireUser(req, res, next) : next(),
+);
 
 // 未配置 Supabase 时（例如本地只想收前端日志），业务接口直接给出明确原因。
 // 不依赖数据库的接口（内存日志、任务定义、前端日志文件）放行。

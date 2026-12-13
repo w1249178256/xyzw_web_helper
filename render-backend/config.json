@@ -1,0 +1,4 @@
+{
+  "requireLogin": true,
+  "_comment": "requireLogin=true 启用白名单登录；false 则跳过登录（/api 也不再校验）。环境变量 REQUIRE_LOGIN 优先级更高，可临时覆盖。"
+}

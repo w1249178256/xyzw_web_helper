@@ -3,13 +3,33 @@
     <div class="page-head">
       <div>
         <h2>用户管理</h2>
-        <p style="color:white">白名单控制：只有这里列出的账号才能登录系统</p>
+        <p style="color: white">白名单控制：只有这里列出的账号才能登录系统</p>
       </div>
       <div class="head-actions">
         <NButton type="primary" @click="openCreate">新增用户</NButton>
         <NButton @click="loadUsers" :loading="loading">刷新</NButton>
       </div>
     </div>
+
+    <n-card title="登录验证" size="small" class="card-block">
+      <n-space align="center" :size="12" style="flex-wrap: wrap">
+        <n-switch
+          v-model:value="requireLogin"
+          :loading="authConfigLoading"
+          @update:value="toggleRequireLogin"
+        />
+        <NTag :type="requireLogin ? 'success' : 'error'" size="small">
+          {{ requireLogin ? "已开启" : "已关闭" }}
+        </NTag>
+        <span class="auth-hint">
+          {{
+            requireLogin
+              ? "未登录访问会被拦截，/api 接口校验白名单 token"
+              : "任何人都可以直接进入系统并调用 /api（仅建议本地/内网使用）"
+          }}
+        </span>
+      </n-space>
+    </n-card>
 
     <n-card title="白名单用户" size="small" class="card-block">
       <!-- 移动端：卡片列表（7 列在窄屏怎么压都放不下） -->
@@ -30,10 +50,14 @@
           <div class="uc-meta">
             <span v-if="u.note" class="uc-note">{{ u.note }}</span>
             <span :class="{ 'uc-expired': isUserExpired(u) }">
-              {{ u.expireAt ? `有效期至 ${formatDate(u.expireAt)}` : "永久有效" }}
+              {{
+                u.expireAt ? `有效期至 ${formatDate(u.expireAt)}` : "永久有效"
+              }}
               {{ isUserExpired(u) ? "（已过期）" : "" }}
             </span>
-            <span>{{ u.lastLoginAt ? formatTime(u.lastLoginAt) : "从未登录" }}</span>
+            <span>{{
+              u.lastLoginAt ? formatTime(u.lastLoginAt) : "从未登录"
+            }}</span>
             <span v-if="u.lastLoginIp">{{ u.lastLoginIp }}</span>
           </div>
           <div class="uc-actions">
@@ -73,7 +97,9 @@
         <NButton size="small" @click="loadLogs" :loading="logLoading">
           刷新日志
         </NButton>
-        <span class="log-hint">日志保存在服务器 render-backend/logs/auth-*.log</span>
+        <span class="log-hint"
+          >日志保存在服务器 render-backend/logs/auth-*.log</span
+        >
       </div>
 
       <n-data-table
@@ -248,7 +274,9 @@ const columns = [
     key: "lastLoginAt",
     width: 180,
     render: (row) =>
-      row.lastLoginAt ? formatTime(row.lastLoginAt) : h("span", { style: "color:#9ca3af" }, "从未登录"),
+      row.lastLoginAt
+        ? formatTime(row.lastLoginAt)
+        : h("span", { style: "color:#9ca3af" }, "从未登录"),
   },
   {
     title: "IP",
@@ -344,6 +372,34 @@ async function api(url, options = {}) {
   return data;
 }
 
+const requireLogin = ref(true);
+const authConfigLoading = ref(false);
+
+async function loadAuthConfig() {
+  try {
+    const data = await api("/auth/config");
+    requireLogin.value = data.requireLogin !== false;
+  } catch (error) {
+    console.warn("读取登录验证配置失败", error);
+  }
+}
+
+async function toggleRequireLogin(value) {
+  authConfigLoading.value = true;
+  try {
+    const data = await api("/auth/config", {
+      method: "PATCH",
+      body: JSON.stringify({ requireLogin: Boolean(value) }),
+    });
+    requireLogin.value = data.requireLogin !== false;
+  } catch (error) {
+    requireLogin.value = !value;
+    window.$message?.error?.(error.message || "切换失败");
+  } finally {
+    authConfigLoading.value = false;
+  }
+}
+
 async function loadUsers() {
   loading.value = true;
   try {
@@ -359,11 +415,14 @@ async function loadUsers() {
 async function loadLogs() {
   logLoading.value = true;
   try {
-    const query = logDate.value ? `?date=${encodeURIComponent(logDate.value)}` : "";
+    const query = logDate.value
+      ? `?date=${encodeURIComponent(logDate.value)}`
+      : "";
     const data = await api(`/auth/logs${query}`);
     logs.value = data.logs || [];
     logDates.value = data.dates || [];
-    if (!logDate.value && logDates.value.length) logDate.value = logDates.value[0];
+    if (!logDate.value && logDates.value.length)
+      logDate.value = logDates.value[0];
   } catch (error) {
     message.error(error.message);
   } finally {
@@ -432,7 +491,9 @@ async function onSave() {
           password: form.password,
           role: form.role,
           note: form.note,
-          expireAt: form.expireAt ? new Date(form.expireAt).toISOString() : null,
+          expireAt: form.expireAt
+            ? new Date(form.expireAt).toISOString()
+            : null,
         }),
       });
       message.success("已新增");
@@ -482,7 +543,7 @@ function removeUser(row) {
 updateIsMobile();
 onMounted(async () => {
   window.addEventListener("resize", updateIsMobile);
-  await Promise.all([loadUsers(), loadLogs()]);
+  await Promise.all([loadUsers(), loadLogs(), loadAuthConfig()]);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("resize", updateIsMobile);
@@ -490,6 +551,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.auth-hint {
+  color: #8fb3bd;
+  font-size: 12px;
+}
+
 .user-manage-view {
   padding: 20px;
   height: 100%;
@@ -681,6 +747,5 @@ onBeforeUnmount(() => {
   }
 
   /* 表格（桌面视图）在窄屏的兜底裁剪 */
-
 }
 </style>
