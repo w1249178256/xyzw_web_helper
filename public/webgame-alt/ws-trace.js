@@ -24,6 +24,39 @@
     return btoa(binary);
   }
 
+  /** 手动打点：Ctrl+Shift+P，日志里留下 webgame-mark，便于切分抓包窗口 */
+  function postMark(label) {
+    try {
+      fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          logs: [
+            {
+              ts: new Date().toISOString(),
+              level: "info",
+              message: "webgame-mark",
+              page: PAGE,
+              meta: { kind: "mark", label: label || "mark" },
+            },
+          ],
+        }),
+        keepalive: true,
+      });
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  window.__markTrace = postMark;
+  document.addEventListener("keydown", function (event) {
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      postMark("mark");
+      console.log("[ws-trace] 已打点 webgame-mark");
+    }
+  });
+
   function report(dir, b64) {
     fetch(ENDPOINT, {
       method: "POST",

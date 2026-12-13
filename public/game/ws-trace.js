@@ -179,6 +179,18 @@
     } catch (e) {}
   }
 
+  /** 手动打点：Ctrl+Shift+P，日志里留下 webgame-mark，便于切分抓包窗口 */
+  window.__markTrace = function (label) {
+    postSingle("webgame-mark", { kind: "mark", label: label || "mark" });
+    console.log("[ws-trace] 已打点 webgame-mark");
+  };
+  document.addEventListener("keydown", function (event) {
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      window.__markTrace("mark");
+    }
+  });
+
   function flush(useBeacon) {
     if (!queue.length) return;
     var items = takeBatch();
