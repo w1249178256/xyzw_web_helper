@@ -438,6 +438,13 @@
                 </n-button>
                 <n-button
                   size="small"
+                  @click="nightmareAutoLottery"
+                  :disabled="isRunning || selectedTokens.length === 0"
+                >
+                  十殿抽奖
+                </n-button>
+                <n-button
+                  size="small"
                   @click="batchmengjing"
                   :disabled="
                     isRunning ||
@@ -2115,6 +2122,41 @@
               定时执行“批量申请俱乐部”时会对所有选中账号申请这个俱乐部。
             </div>
           </div>
+          <div
+            v-if="taskForm.selectedTasks.includes('nightmareCharmPurchase')"
+            class="setting-item"
+          >
+            <label class="setting-label">抢符咒层级与目标数量</label>
+            <div class="charm-layer-grid">
+              <div
+                v-for="layer in charmLayerOptions"
+                :key="layer.value"
+                class="charm-layer-row"
+              >
+                <n-checkbox
+                  :checked="taskForm.charmLayers.includes(layer.value)"
+                  @update:checked="
+                    (checked) => toggleTaskCharmLayer(layer.value, checked)
+                  "
+                >
+                  {{ layer.label }}
+                </n-checkbox>
+                <n-input-number
+                  v-model:value="taskForm.charmTargets[layer.value]"
+                  :min="1"
+                  :max="50"
+                  :precision="0"
+                  :disabled="!taskForm.charmLayers.includes(layer.value)"
+                  clearable
+                  placeholder="默认 1 张"
+                  style="width: 140px"
+                />
+              </div>
+            </div>
+            <div style="font-size: 12px; color: #86909c">
+              每个定时任务独立保存。未勾选的层不会查询、购买或记录未抢到警告。
+            </div>
+          </div>
         </div>
         <div class="modal-actions" style="margin-top: 20px; text-align: right">
           <n-button @click="showTaskModal = false" style="margin-right: 12px"
@@ -3079,6 +3121,7 @@ import {
   createTasksHangUp,
   createTasksItem,
   createTasksLegacy,
+  createTasksNightmare,
   createTasksStore,
   createTasksTower,
   createTasksXuanwuBlessing,
@@ -3101,6 +3144,10 @@ import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
 
 import { isSameGameValue } from "@/utils/gameValue.js";
+import {
+  DEFAULT_NIGHTMARE_CHARM_LAYERS,
+  NIGHTMARE_CHARM_LAYERS,
+} from "@/utils/nightmareCharm";
 
 import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
 
@@ -3750,6 +3797,12 @@ const showTaskModal = ref(false); // Control the visibility of the add/edit task
 const showTasksModal = ref(false); // Control the visibility of the tasks list modal
 const showRedeemCodeModal = ref(false); // Control the visibility of the redeem code modal
 const editingTask = ref(null); // Currently editing task
+const charmLayerOptions = NIGHTMARE_CHARM_LAYERS.map((layer) => ({
+  label: `第 ${layer} 层`,
+  value: layer,
+}));
+const createDefaultCharmTargets = () =>
+  Object.fromEntries(NIGHTMARE_CHARM_LAYERS.map((layer) => [layer, 1]));
 const taskForm = reactive({
   name: "", // Task name
   runType: "daily", // 'daily' or 'cron'
@@ -3758,6 +3811,8 @@ const taskForm = reactive({
   selectedTokens: [], // Selected token IDs
   selectedTasks: [], // Selected task function names
   legionApplyTargetId: null, // Target legion for batchApplyLegion
+  charmLayers: [...DEFAULT_NIGHTMARE_CHARM_LAYERS],
+  charmTargets: createDefaultCharmTargets(),
   enabled: true, // Whether the task is enabled
 });
 
@@ -3796,6 +3851,11 @@ const taskGroupDefinitions = [
       "batchClaimPeachTasks",
       "batchBuyDreamItems",
     ],
+  },
+  {
+    name: "nightmare",
+    label: "十殿",
+    tasks: ["nightmareCharmPurchase"],
   },
   { name: "baoku", label: "宝库", tasks: ["batchbaoku13", "batchbaoku45"] },
   {
@@ -3921,6 +3981,21 @@ const saveScheduledTasks = () => {
   }
 };
 
+const toggleTaskCharmLayer = (layer, checked) => {
+  const layerNumber = Number(layer);
+  if (!NIGHTMARE_CHARM_LAYERS.includes(layerNumber)) return;
+  const layers = new Set(taskForm.charmLayers.map(Number));
+  if (checked) {
+    layers.add(layerNumber);
+    if (!Number(taskForm.charmTargets[layerNumber])) {
+      taskForm.charmTargets[layerNumber] = 1;
+    }
+  } else {
+    layers.delete(layerNumber);
+  }
+  taskForm.charmLayers = [...layers].sort((left, right) => left - right);
+};
+
 // Open task modal for adding new task
 const openTaskModal = () => {
   editingTask.value = null;
@@ -3932,6 +4007,8 @@ const openTaskModal = () => {
     selectedTokens: [],
     selectedTasks: [],
     legionApplyTargetId: null,
+    charmLayers: [...DEFAULT_NIGHTMARE_CHARM_LAYERS],
+    charmTargets: createDefaultCharmTargets(),
     enabled: true,
   });
   taskScheduleSelectedGroupIds.value = [];
@@ -3965,9 +4042,22 @@ const editTask = (task) => {
     selectedTokens: [],
     selectedTasks: [],
     legionApplyTargetId: null,
+    charmLayers: [...DEFAULT_NIGHTMARE_CHARM_LAYERS],
+    charmTargets: createDefaultCharmTargets(),
     enabled: true,
   });
   Object.assign(taskForm, taskData);
+  taskForm.charmLayers = Array.isArray(taskData.charmLayers)
+    ? taskData.charmLayers
+        .map(Number)
+        .filter((layer) => NIGHTMARE_CHARM_LAYERS.includes(layer))
+    : [...DEFAULT_NIGHTMARE_CHARM_LAYERS];
+  taskForm.charmTargets = {
+    ...createDefaultCharmTargets(),
+    ...(taskData.charmTargets && typeof taskData.charmTargets === "object"
+      ? taskData.charmTargets
+      : {}),
+  };
   taskScheduleSelectedGroupIds.value = [];
   showTaskModal.value = true;
 };
@@ -4048,6 +4138,30 @@ const saveTask = () => {
     return;
   }
 
+  const charmLayers = [
+    ...new Set(
+      (taskForm.charmLayers || [])
+        .map(Number)
+        .filter((layer) => NIGHTMARE_CHARM_LAYERS.includes(layer)),
+    ),
+  ].sort((left, right) => left - right);
+  if (
+    taskForm.selectedTasks.includes("nightmareCharmPurchase") &&
+    charmLayers.length === 0
+  ) {
+    message.warning("抢十殿符咒任务至少要选择一个层级");
+    return;
+  }
+  const charmTargets = Object.fromEntries(
+    charmLayers.map((layer) => [
+      layer,
+      Math.max(
+        1,
+        Math.min(50, Math.trunc(Number(taskForm.charmTargets?.[layer]) || 1)),
+      ),
+    ]),
+  );
+
   // Format runTime as string for storage
   let formattedRunTime = null;
   if (taskForm.runType === "daily" && taskForm.runTime) {
@@ -4068,6 +4182,8 @@ const saveTask = () => {
     selectedTokens: [...taskForm.selectedTokens],
     selectedTasks: [...taskForm.selectedTasks],
     legionApplyTargetId: Number(taskForm.legionApplyTargetId || 0) || null,
+    charmLayers,
+    charmTargets,
     enabled: taskForm.enabled,
   };
 
@@ -4722,6 +4838,7 @@ function getScheduledTask(taskName) {
     batchGenieSweep,
     batchBuyDreamItems,
     batchXuanwuBlessing,
+    nightmareCharmPurchase,
   };
   return Object.hasOwn(tasks, taskName) ? tasks[taskName] : undefined;
 }
@@ -4782,6 +4899,20 @@ const verifyTaskDependencies = async (task) => {
     addLog({
       time: new Date().toLocaleTimeString(),
       message: `=== 定时任务 ${task.name} 缺少目标俱乐部ID ===`,
+      type: "error",
+    });
+    return false;
+  }
+
+  if (
+    task.selectedTasks.includes("nightmareCharmPurchase") &&
+    !(task.charmLayers || []).some((layer) =>
+      NIGHTMARE_CHARM_LAYERS.includes(Number(layer)),
+    )
+  ) {
+    addLog({
+      time: new Date().toLocaleTimeString(),
+      message: `=== 定时任务 ${task.name} 未选择抢符咒层级 ===`,
       type: "error",
     });
     return false;
@@ -4946,6 +5077,8 @@ const executeScheduledTask = async (task) => {
           await taskFunction(true);
         } else if (taskName === "batchApplyLegion") {
           await taskFunction(task.legionApplyTargetId);
+        } else if (taskName === "nightmareCharmPurchase") {
+          await taskFunction(task);
         } else {
           await taskFunction();
         }
@@ -6193,6 +6326,9 @@ const { batchFootballBet } = tasksFootball;
 const tasksApex = createTasksApex(createTaskDeps());
 const { batchApexGuess } = tasksApex;
 
+const tasksNightmare = createTasksNightmare(createTaskDeps());
+const { nightmareAutoLottery, nightmareCharmPurchase } = tasksNightmare;
+
 const tasksCampChallenge = createTasksCampChallenge(createTaskDeps());
 const { batchCampChallenge, batchCampChallengePet, batchCampClaimTasks } =
   tasksCampChallenge;
@@ -6540,6 +6676,19 @@ const stopBatch = () => {
 .setting-label {
   font-size: 14px;
   color: #666;
+}
+
+.charm-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.charm-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .setting-switches {

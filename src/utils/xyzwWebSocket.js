@@ -24,6 +24,8 @@ const errorCodeMap = {
   7500100: "密码输入错误",
   7500120: "密码输入错误次数已达上限",
   200400: "操作太快，请稍后再试",
+  400312: "操作过快，请稍后再试",
+  400340: "操作过快，请稍后重试",
   200760: "您当前看到的界面已发生变化，请重新登录",
   2300190: "今天已经签到过了",
   2300370: "俱乐部商品购买数量超出上限",
@@ -337,6 +339,11 @@ export function registerDefaultCommands(reg) {
 
     // 梦魇相关
     .register("nightmare_getroleinfo")
+    .register("nightmare_claimweekreward")
+    .register("nightmare_clickturntable")
+    .register("nightmare_claimturnrewardtimes")
+    .register("nightmare_getcharm")
+    .register("nightmare_buycharm")
     .register("dungeon_selecthero")
     .register("bosstower_gethelprank")
     .register("dungeon_buymerchant")
@@ -1186,6 +1193,11 @@ export class XyzwWebSocketClient {
       legion_getarearankresp: "legion_getarearank",
       legionwar_getgoldmonthwarrankresp: "legionwar_getgoldmonthwarrank",
       nightmare_getroleinforesp: "nightmare_getroleinfo",
+      nightmare_claimweekrewardresp: "nightmare_claimweekreward",
+      nightmare_clickturntableresp: "nightmare_clickturntable",
+      nightmare_claimturnrewardtimesresp: "nightmare_claimturnrewardtimes",
+      nightmare_getcharmresp: "nightmare_getcharm",
+      nightmare_buycharmresp: "nightmare_buycharm",
       fight_startlevelresp: "fight_startlevel",
       fight_calcleveltimeresp: "fight_calcleveltime",
       fight_levelresp: "fight_level",
