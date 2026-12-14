@@ -339,6 +339,12 @@ export function registerDefaultCommands(reg) {
 
     // 梦魇相关
     .register("nightmare_getroleinfo")
+    .register("nightmare_getroominfo", { roomId: "" })
+    .register("nightmare_setfighter", { roomId: "", roleId: 0 })
+    .register("nightmare_fight", { roomId: "", roleId: 0 })
+    .register("nightmare_leadercomplete", { roomId: "" })
+    .register("nightmare_restore", { roomId: "", roleId: 0 })
+    .register("nightmare_dismiss", { roomId: "" })
     .register("nightmare_claimweekreward")
     .register("nightmare_clickturntable")
     .register("nightmare_claimturnrewardtimes")
@@ -410,6 +416,42 @@ export function registerDefaultCommands(reg) {
 
     // 咸王宝库
     .register("matchteam_getroleteaminfo")
+    .register("matchteam_create", {
+      teamCfgId: 1,
+      setting: {
+        name: "",
+        notice: "",
+        secret: 1,
+        apply: 0,
+        applyList: [],
+        star: 0,
+      },
+      param: 0,
+      custom: {},
+      extParam: 0,
+    })
+    .register("matchteam_join", { teamId: "" })
+    .register("matchteam_memberprepare", { teamId: "" })
+    .register("matchteam_getteaminfo", { teamId: "" })
+    .register("matchteam_dismiss", { teamId: "" })
+    .register("matchteam_getrandteamlist", {
+      teamCfgId: 1,
+      param: 0,
+      custom: {},
+    })
+    .register("matchteam_openteam", { teamId: "" })
+    .register("team_setteam", {
+      teamType: 3,
+      battleTeam: {},
+      lordWeaponId: 0,
+      petUId: "",
+      cCMonsterId: 0,
+    })
+    .register("hero_calcpowerbyteam", {
+      battleTeam: {},
+      lordWeaponId: 0,
+      petUId: "",
+    })
     .register("bosstower_getinfo")
     .register("bosstower_startboss")
     .register("bosstower_startbox")
@@ -507,6 +549,7 @@ export class XyzwWebSocketClient {
 
     this.dialogStatus = false;
     this.messageListener = null;
+    this.eventListeners = new Map();
     this.showMsg = false;
     this.connected = false;
     this.isReconnecting = false; // 重连状态标志
@@ -627,6 +670,7 @@ export class XyzwWebSocketClient {
                 }
 
                 // 回调处理
+                this._emitMessageEvent(packet);
                 if (this.messageListener) {
                   this.messageListener(packet);
                 }
@@ -703,6 +747,7 @@ export class XyzwWebSocketClient {
         }
 
         // 回调处理
+        this._emitMessageEvent(packet);
         if (this.messageListener) {
           this.messageListener(packet);
         }
@@ -744,6 +789,40 @@ export class XyzwWebSocketClient {
   /** 注册消息回调 */
   setMessageListener(fn) {
     this.messageListener = fn;
+  }
+
+  /**
+   * Subscribe to a specific server command push.
+   * @param {string} event Server command name.
+   * @param {Function} handler Event payload callback.
+   * @returns {Function} Unsubscribe callback.
+   */
+  on(event, handler) {
+    const key = String(event || "").toLowerCase();
+    if (!key || typeof handler !== "function") return () => {};
+    const listeners = this.eventListeners.get(key) || new Set();
+    listeners.add(handler);
+    this.eventListeners.set(key, listeners);
+    return () => {
+      listeners.delete(handler);
+      if (listeners.size === 0) this.eventListeners.delete(key);
+    };
+  }
+
+  /** Dispatch a decoded server push to command-specific listeners. */
+  _emitMessageEvent(packet) {
+    const cmd = String(packet?.cmd || packet?._raw?.cmd || "").toLowerCase();
+    const listeners = this.eventListeners.get(cmd);
+    if (!listeners || listeners.size === 0) return;
+    const data =
+      packet?.rawData ?? packet?.decodedBody ?? packet?.body ?? packet;
+    for (const handler of [...listeners]) {
+      try {
+        handler(data);
+      } catch (error) {
+        gameLogger.warn(`处理服务器推送 ${cmd} 失败:`, error.message);
+      }
+    }
   }
 
   /** 控制台消息开关 */
@@ -1193,6 +1272,12 @@ export class XyzwWebSocketClient {
       legion_getarearankresp: "legion_getarearank",
       legionwar_getgoldmonthwarrankresp: "legionwar_getgoldmonthwarrank",
       nightmare_getroleinforesp: "nightmare_getroleinfo",
+      nightmare_getroominforesp: "nightmare_getroominfo",
+      nightmare_setfighterresp: "nightmare_setfighter",
+      nightmare_fightresp: "nightmare_fight",
+      nightmare_leadercompleteresp: "nightmare_leadercomplete",
+      nightmare_restoreresp: "nightmare_restore",
+      nightmare_dismissresp: "nightmare_dismiss",
       nightmare_claimweekrewardresp: "nightmare_claimweekreward",
       nightmare_clickturntableresp: "nightmare_clickturntable",
       nightmare_claimturnrewardtimesresp: "nightmare_claimturnrewardtimes",
@@ -1270,6 +1355,15 @@ export class XyzwWebSocketClient {
       pearl_unloadskillresp: "pearl_unloadskill",
       // 咸王宝库
       matchteam_getroleteaminforesp: "matchteam_getroleteaminfo",
+      matchteam_createresp: "matchteam_create",
+      matchteam_joinresp: "matchteam_join",
+      matchteam_memberprepareresp: "matchteam_memberprepare",
+      matchteam_getteaminforesp: "matchteam_getteaminfo",
+      matchteam_dismissresp: "matchteam_dismiss",
+      matchteam_getrandteamlistresp: "matchteam_getrandteamlist",
+      matchteam_openteamresp: "matchteam_openteam",
+      team_setteamresp: "team_setteam",
+      hero_calcpowerbyteamresp: "hero_calcpowerbyteam",
       bosstower_getinforesp: "bosstower_getinfo",
       bosstower_startbossresp: "bosstower_startboss",
       bosstower_startboxresp: "bosstower_startbox",

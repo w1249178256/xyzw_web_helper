@@ -126,10 +126,13 @@ export function normalizeTaskCharmSettings(task = {}) {
 }
 
 export function resolveTokenRoleId(token) {
+  const explicit = Number(token?.expectedRoleId ?? token?.expected_role_id);
+  if (Number.isInteger(explicit) && explicit > 0) return explicit;
+  const match = String(token?.name || "").match(/-(\d{5,})\s*$/);
+  if (match) return Number(match[1]);
   const direct = Number(token?.roleId);
   if (Number.isInteger(direct) && direct > 0) return direct;
-  const match = String(token?.name || "").match(/(\d{5,})\s*$/);
-  return match ? Number(match[1]) : 0;
+  return 0;
 }
 
 export function normalizeNumberMap(value) {
