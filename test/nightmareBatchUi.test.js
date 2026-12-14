@@ -15,6 +15,17 @@ const websocket = await readFile(
   new URL("../src/utils/xyzwWebSocket.js", import.meta.url),
   "utf8",
 );
+const nightmareModal = await readFile(
+  new URL(
+    "../src/components/Nightmare/NightmareConfigModal.vue",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const nightmareTasks = await readFile(
+  new URL("../src/utils/batch/tasksNightmare.js", import.meta.url),
+  "utf8",
+);
 
 test("十殿抽奖 is a direct batch button and requires selected accounts", () => {
   assert.match(
@@ -24,7 +35,7 @@ test("十殿抽奖 is a direct batch button and requires selected accounts", () 
   assert.match(batchDaily, /createTasksNightmare\(createTaskDeps\(\)\)/);
   assert.match(
     batchDaily,
-    /const \{ nightmareAutoLottery, nightmareCharmPurchase \} = tasksNightmare/,
+    /const \{[\s\S]{0,300}nightmareAutoLottery,[\s\S]{0,300}nightmareCharmPurchase,[\s\S]{0,300}\}\s*=\s*tasksNightmare/,
   );
   assert.match(
     batchIndex,
@@ -81,4 +92,41 @@ test("retryable lottery failure waits for other accounts and retries only that a
   assert.match(source, /LOTTERY_RETRY_DELAY_MS = 15_000/);
   assert.match(source, /pendingTokenIds = outcomes/);
   assert.match(source, /result\?\.retryable && !result\.success/);
+});
+
+test("自动十殿 only exposes browser-side manual configuration and execution", () => {
+  assert.match(batchDaily, /十殿配置/);
+  assert.match(batchDaily, /<NightmareConfigModal/);
+  assert.match(batchDaily, /@execute="handleNightmareTeamExecute"/);
+  assert.match(batchDaily, /await nightmareChallenge\(team\)/);
+  assert.match(nightmareModal, /执行本队挑战/);
+  assert.doesNotMatch(
+    nightmareModal,
+    /星级|saveNightmareSettings|startNightmareTeam/,
+  );
+  assert.match(nightmareTasks, /new NightmareRunner/);
+  assert.match(nightmareTasks, /nightmare-manual-run:/);
+  assert.match(nightmareTasks, /nightmarePaused/);
+  assert.doesNotMatch(nightmareTasks, /nightmareStarChallenge/);
+});
+
+test("automatic ten-hall room and team protocols are registered", () => {
+  for (const command of [
+    "matchteam_create",
+    "matchteam_join",
+    "matchteam_memberprepare",
+    "matchteam_getteaminfo",
+    "matchteam_dismiss",
+    "matchteam_getrandteamlist",
+    "matchteam_openteam",
+    "nightmare_getroominfo",
+    "nightmare_setfighter",
+    "nightmare_fight",
+    "nightmare_leadercomplete",
+    "nightmare_restore",
+    "nightmare_dismiss",
+  ]) {
+    assert.match(websocket, new RegExp(`\\.register\\("${command}"`));
+    assert.match(websocket, new RegExp(`${command}resp: "${command}"`));
+  }
 });

@@ -1,3 +1,4 @@
+import { createNightmareBrowserClient } from "@/utils/nightmareBrowserClient";
 import {
   normalizeTaskCharmSettings,
   resolveTokenRoleId,
@@ -7,11 +8,43 @@ import {
   isNightmareLotteryRateLimit,
   runNightmareLottery,
 } from "@/utils/nightmareLottery";
+import { NightmareRunner } from "@/utils/nightmareRunner";
+import { assertValidNightmareTeam } from "@/utils/nightmareSettings";
 
 const LOTTERY_MAX_ROUNDS = 3;
 const LOTTERY_RETRY_DELAY_MS = 15_000;
+const MANUAL_RUN_STORAGE_PREFIX = "nightmare-manual-run:";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function loadManualRunState(teamId) {
+  try {
+    const raw = localStorage.getItem(`${MANUAL_RUN_STORAGE_PREFIX}${teamId}`);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveManualRunState(teamId, state) {
+  try {
+    localStorage.setItem(
+      `${MANUAL_RUN_STORAGE_PREFIX}${teamId}`,
+      JSON.stringify(state),
+    );
+  } catch {
+    // The live run can still continue when localStorage is unavailable.
+  }
+}
+
+function clearManualRunState(teamId) {
+  try {
+    localStorage.removeItem(`${MANUAL_RUN_STORAGE_PREFIX}${teamId}`);
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
 
 /**
  * Create ten-hall lottery and charm purchase tasks.
@@ -33,6 +66,8 @@ export function createTasksNightmare(deps) {
     addLog,
     message,
     currentRunningTokenId,
+    loadSettings,
+    currentSettings,
   } = deps;
 
   const sendFor = (tokenId) => (cmd, params, timeout) =>
@@ -255,8 +290,161 @@ export function createTasksNightmare(deps) {
     }
   };
 
+  const nightmareChallenge = async (teamInput) => {
+    if (isRunning.value) {
+      message.warning("当前已有批量任务正在执行");
+      return false;
+    }
+    let team;
+    try {
+      team = assertValidNightmareTeam(teamInput);
+    } catch (error) {
+      message.error(error.message);
+      return false;
+    }
+
+    const teamTokens = team.members
+      .map((member) =>
+        tokens.value.find(
+          (token) => String(token.id) === String(member.tokenId),
+        ),
+      )
+      .filter(Boolean);
+    if (teamTokens.length !== team.members.length) {
+      message.error("队伍中存在当前浏览器未找到的账号，请重新配置");
+      return false;
+    }
+    if (teamTokens.length < 2) {
+      message.error("队伍中的可用浏览器账号不足 2 个");
+      return false;
+    }
+
+    isRunning.value = true;
+    shouldStop.value = false;
+    currentRunningTokenId.value = null;
+    teamTokens.forEach((token) => {
+      tokenStatus.value[token.id] = "waiting";
+    });
+
+    const clients = new Map(
+      teamTokens.map((token) => [
+        String(token.id),
+        createNightmareBrowserClient(tokenStore, token),
+      ]),
+    );
+    const tokenMap = new Map(
+      teamTokens.map((token) => [String(token.id), token]),
+    );
+    const arenaFormations = Object.fromEntries(
+      team.members.map((member) => {
+        const tokenId = String(member.tokenId);
+        const saved = loadSettings?.(tokenId) || currentSettings || {};
+        return [
+          tokenId,
+          Math.min(
+            6,
+            Math.max(1, Math.trunc(Number(saved.arenaFormation) || 1)),
+          ),
+        ];
+      }),
+    );
+    const runner = new NightmareRunner({
+      clients,
+      tokens: tokenMap,
+      arenaFormations,
+      log: (text, type = "info") => {
+        addLog({
+          time: new Date().toLocaleTimeString(),
+          message: `十殿挑战：${text}`,
+          type,
+        });
+      },
+    });
+    const savedState = loadManualRunState(team.id);
+
+    const connectAll = () =>
+      Promise.all(
+        [...clients.values()].map((client) => client.connect(15_000)),
+      );
+
+    try {
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: `=== 开始十殿挑战：${team.name}，共 ${teamTokens.length} 个账号 ===`,
+        type: "info",
+      });
+      teamTokens.forEach((token) => {
+        tokenStatus.value[token.id] = "running";
+      });
+      await connectAll();
+
+      const result = await runner.runChallenge(team, {
+        state: savedState || {},
+        saveState: async (state) => {
+          saveManualRunState(team.id, state);
+        },
+        onPause: async (state) => {
+          saveManualRunState(team.id, state);
+          throw Object.assign(
+            new Error("十殿跨周暂停，进度已保存，请在周一刷新后手动再次执行"),
+            { nightmarePaused: true },
+          );
+        },
+        onResume: async () => {
+          await connectAll();
+          return clients;
+        },
+        restoreFormationsOnComplete: true,
+      });
+
+      if (result?.success) {
+        clearManualRunState(team.id);
+        teamTokens.forEach((token) => {
+          tokenStatus.value[token.id] = "completed";
+        });
+        message.success(
+          `十殿挑战完成：${team.name}，第 ${result.attempts} 次挑战通关 1-8 层`,
+        );
+      } else {
+        teamTokens.forEach((token) => {
+          tokenStatus.value[token.id] = "failed";
+        });
+        message.warning(
+          `十殿挑战未完成：${team.name}，已执行 ${result?.attempts || 0} 次`,
+        );
+      }
+      return Boolean(result?.success);
+    } catch (error) {
+      const paused = Boolean(error?.nightmarePaused);
+      teamTokens.forEach((token) => {
+        tokenStatus.value[token.id] = paused ? "pending" : "failed";
+      });
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: paused
+          ? `十殿跨周暂停：${error.message}`
+          : `十殿挑战失败：${error.message || error}`,
+        type: paused ? "warning" : "error",
+      });
+      if (paused) {
+        message.info("十殿已跨周暂停，周一刷新后再次点击执行即可续战");
+      } else {
+        message.error(`十殿挑战失败：${error.message || error}`);
+      }
+      return false;
+    } finally {
+      runner.dispose();
+      for (const client of clients.values()) {
+        client.disconnect();
+      }
+      isRunning.value = false;
+      currentRunningTokenId.value = null;
+    }
+  };
+
   return {
     nightmareAutoLottery,
     nightmareCharmPurchase,
+    nightmareChallenge,
   };
 }
