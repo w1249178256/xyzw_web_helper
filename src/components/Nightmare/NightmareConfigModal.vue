@@ -49,14 +49,43 @@
               placeholder="队伍名称"
               style="max-width: 320px"
             />
-            <n-button
-              secondary
-              type="error"
-              :disabled="draft.teams.length <= 1"
-              @click="removeTeam(activeTeam.id)"
-            >
-              删除队伍
-            </n-button>
+            <n-space align="center" :wrap="true">
+              <n-tag :type="statusInfo.type" size="small">
+                {{ statusInfo.label }}
+              </n-tag>
+              <n-button
+                size="small"
+                :disabled="running"
+                @click="createTeam(activeTeam)"
+              >
+                创建队伍
+              </n-button>
+              <n-button
+                size="small"
+                secondary
+                type="error"
+                :disabled="running"
+                @click="disbandTeam(activeTeam)"
+              >
+                解散队伍
+              </n-button>
+              <n-button
+                size="small"
+                :disabled="running"
+                @click="refreshStatus(activeTeam)"
+              >
+                刷新状态
+              </n-button>
+              <n-button
+                size="small"
+                secondary
+                type="error"
+                :disabled="draft.teams.length <= 1"
+                @click="removeTeam(activeTeam.id)"
+              >
+                删除队伍
+              </n-button>
+            </n-space>
           </n-space>
 
           <n-card size="small" title="队伍成员与预设阵容">
@@ -231,8 +260,16 @@ const props = defineProps({
   settings: { type: Object, default: createDefaultNightmareSettings },
   accounts: { type: Array, default: () => [] },
   running: { type: Boolean, default: false },
+  statuses: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(["update:show", "saved", "execute"]);
+const emit = defineEmits([
+  "update:show",
+  "saved",
+  "execute",
+  "create",
+  "disband",
+  "refresh",
+]);
 const message = useMessage();
 
 const draft = ref(normalizeNightmareSettings(props.settings));
@@ -244,6 +281,25 @@ const visible = computed({
 const activeTeam = computed(() =>
   draft.value.teams.find((team) => team.id === activeTeamId.value),
 );
+const activeStatus = computed(
+  () => props.statuses[String(activeTeam.value?.id || "")] || {},
+);
+const statusInfo = computed(() => {
+  const status = activeStatus.value;
+  if (status.loading) return { label: "查询中", type: "info" };
+  if (status.error) return { label: "查询失败", type: "error" };
+  if (status.status === "team") {
+    return {
+      label: `已组队 ${status.preparedCount || 0}/${status.memberCount || 0} 准备`,
+      type: "info",
+    };
+  }
+  if (status.status === "challenge") {
+    return { label: "已进入挑战", type: "warning" };
+  }
+  if (status.status === "none") return { label: "未组队", type: "default" };
+  return { label: "未查询", type: "default" };
+});
 
 const accountOptions = computed(() =>
   props.accounts.map((account) => ({
@@ -338,6 +394,18 @@ function saveDraft() {
 }
 
 function startTeam(team) {
+  emitTeamAction("execute", team);
+}
+
+function createTeam(team) {
+  emitTeamAction("create", team);
+}
+
+function disbandTeam(team) {
+  emitTeamAction("disband", team);
+}
+
+function emitTeamAction(event, team) {
   if (props.running) return;
   const normalized = normalizeNightmareSettings(draft.value);
   const target = normalized.teams.find((entry) => entry.id === team.id);
@@ -348,7 +416,19 @@ function startTeam(team) {
   }
   draft.value = normalized;
   emit("saved", normalized);
-  emit("execute", validation.team);
+  emit(event, validation.team);
+}
+
+function refreshStatus(team, { silent = false } = {}) {
+  if (props.running) return;
+  const normalized = normalizeNightmareSettings(draft.value);
+  const target = normalized.teams.find((entry) => entry.id === team.id);
+  const validation = validateNightmareTeam(target);
+  if (!validation.valid) {
+    if (!silent) message.error(validation.errors.slice(0, 3).join("；"));
+    return;
+  }
+  emit("refresh", validation.team);
 }
 
 watch(
@@ -359,8 +439,15 @@ watch(
     if (!draft.value.teams.some((team) => team.id === activeTeamId.value)) {
       activeTeamId.value = draft.value.teams[0]?.id || "";
     }
+    refreshStatus(activeTeam.value, { silent: true });
   },
 );
+
+watch(activeTeamId, () => {
+  if (props.show && activeTeam.value) {
+    refreshStatus(activeTeam.value, { silent: true });
+  }
+});
 </script>
 
 <style scoped>

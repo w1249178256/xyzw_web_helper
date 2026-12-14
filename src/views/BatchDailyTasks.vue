@@ -2189,8 +2189,12 @@
       :settings="batchSettings.nightmare"
       :accounts="tokens"
       :running="isRunning"
+      :statuses="nightmareTeamStatuses"
       @saved="handleNightmareSettingsSaved"
       @execute="handleNightmareTeamExecute"
+      @create="handleNightmareTeamCreate"
+      @disband="handleNightmareTeamDisband"
+      @refresh="handleNightmareTeamRefresh"
     />
 
     <!-- Batch Settings Modal -->
@@ -3715,6 +3719,7 @@ const helperModalTitle = computed(() => {
 // Batch Settings State
 const showBatchSettingsModal = ref(false);
 const showNightmareConfig = ref(false);
+const nightmareTeamStatuses = reactive({});
 
 const defaultDreamPurchaseList = [];
 for (const merchantId in goldItemsConfig) {
@@ -6363,8 +6368,14 @@ const tasksApex = createTasksApex(createTaskDeps());
 const { batchApexGuess } = tasksApex;
 
 const tasksNightmare = createTasksNightmare(createTaskDeps());
-const { nightmareAutoLottery, nightmareCharmPurchase, nightmareChallenge } =
-  tasksNightmare;
+const {
+  nightmareAutoLottery,
+  nightmareCharmPurchase,
+  nightmareTeamStatus,
+  nightmarePrepareTeam,
+  nightmareDisbandTeam,
+  nightmareChallenge,
+} = tasksNightmare;
 
 const handleNightmareSettingsSaved = (settings) => {
   batchSettings.nightmare = normalizeNightmareSettings(settings);
@@ -6378,6 +6389,37 @@ const handleNightmareSettingsSaved = (settings) => {
 const handleNightmareTeamExecute = async (team) => {
   showNightmareConfig.value = false;
   await nightmareChallenge(team);
+};
+
+const refreshNightmareTeamStatus = async (team) => {
+  if (!team?.id) return null;
+  const teamId = String(team.id);
+  nightmareTeamStatuses[teamId] = { loading: true };
+  try {
+    const status = await nightmareTeamStatus(team);
+    nightmareTeamStatuses[teamId] = status;
+    return status;
+  } catch (error) {
+    nightmareTeamStatuses[teamId] = {
+      loading: false,
+      error: error.message || String(error),
+    };
+    return null;
+  }
+};
+
+const handleNightmareTeamRefresh = async (team) => {
+  await refreshNightmareTeamStatus(team);
+};
+
+const handleNightmareTeamCreate = async (team) => {
+  const created = await nightmarePrepareTeam(team);
+  if (created) await refreshNightmareTeamStatus(team);
+};
+
+const handleNightmareTeamDisband = async (team) => {
+  const disbanded = await nightmareDisbandTeam(team);
+  if (disbanded) await refreshNightmareTeamStatus(team);
 };
 
 const tasksCampChallenge = createTasksCampChallenge(createTaskDeps());

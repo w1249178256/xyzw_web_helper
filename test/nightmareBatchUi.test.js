@@ -33,10 +33,9 @@ test("十殿抽奖 is a direct batch button and requires selected accounts", () 
     /@click="nightmareAutoLottery"[\s\S]{0,160}:disabled="isRunning \|\| selectedTokens\.length === 0"[\s\S]{0,80}十殿抽奖/,
   );
   assert.match(batchDaily, /createTasksNightmare\(createTaskDeps\(\)\)/);
-  assert.match(
-    batchDaily,
-    /const \{[\s\S]{0,300}nightmareAutoLottery,[\s\S]{0,300}nightmareCharmPurchase,[\s\S]{0,300}\}\s*=\s*tasksNightmare/,
-  );
+  assert.match(batchDaily, /nightmareAutoLottery,/);
+  assert.match(batchDaily, /nightmareCharmPurchase,/);
+  assert.match(batchDaily, /nightmareChallenge,/);
   assert.match(
     batchIndex,
     /export \{ createTasksNightmare \} from "\.\/tasksNightmare\.js"/,
@@ -98,15 +97,28 @@ test("自动十殿 only exposes browser-side manual configuration and execution"
   assert.match(batchDaily, /十殿配置/);
   assert.match(batchDaily, /<NightmareConfigModal/);
   assert.match(batchDaily, /@execute="handleNightmareTeamExecute"/);
+  assert.match(batchDaily, /@create="handleNightmareTeamCreate"/);
+  assert.match(batchDaily, /@disband="handleNightmareTeamDisband"/);
+  assert.match(batchDaily, /@refresh="handleNightmareTeamRefresh"/);
   assert.match(batchDaily, /await nightmareChallenge\(team\)/);
   assert.match(nightmareModal, /执行本队挑战/);
+  assert.match(nightmareModal, /未组队/);
+  assert.match(nightmareModal, /创建队伍/);
+  assert.match(nightmareModal, /解散队伍/);
+  assert.match(nightmareModal, /刷新状态/);
+  assert.match(nightmareModal, /删除队伍/);
   assert.doesNotMatch(
     nightmareModal,
     /星级|saveNightmareSettings|startNightmareTeam/,
   );
   assert.match(nightmareTasks, /new NightmareRunner/);
+  assert.match(nightmareTasks, /nightmareTeamStatus/);
+  assert.match(nightmareTasks, /nightmarePrepareTeam/);
+  assert.match(nightmareTasks, /nightmareDisbandTeam/);
   assert.match(nightmareTasks, /nightmare-manual-run:/);
   assert.match(nightmareTasks, /nightmarePaused/);
+  assert.match(nightmareTasks, /检测到游戏内已有十殿队伍/);
+  assert.match(nightmareTasks, /未检测到游戏内十殿队伍/);
   assert.doesNotMatch(nightmareTasks, /nightmareStarChallenge/);
 });
 

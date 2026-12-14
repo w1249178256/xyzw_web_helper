@@ -8,7 +8,11 @@ import {
   isNightmareLotteryRateLimit,
   runNightmareLottery,
 } from "@/utils/nightmareLottery";
-import { NightmareRunner } from "@/utils/nightmareRunner";
+import {
+  extractNightmareRoleInfo,
+  NIGHTMARE_PREPARATION_ATTEMPTS,
+  NightmareRunner,
+} from "@/utils/nightmareRunner";
 import { assertValidNightmareTeam } from "@/utils/nightmareSettings";
 
 const LOTTERY_MAX_ROUNDS = 3;
@@ -290,19 +294,8 @@ export function createTasksNightmare(deps) {
     }
   };
 
-  const nightmareChallenge = async (teamInput) => {
-    if (isRunning.value) {
-      message.warning("当前已有批量任务正在执行");
-      return false;
-    }
-    let team;
-    try {
-      team = assertValidNightmareTeam(teamInput);
-    } catch (error) {
-      message.error(error.message);
-      return false;
-    }
-
+  const buildTeamRuntime = (teamInput) => {
+    const team = assertValidNightmareTeam(teamInput);
     const teamTokens = team.members
       .map((member) =>
         tokens.value.find(
@@ -311,21 +304,11 @@ export function createTasksNightmare(deps) {
       )
       .filter(Boolean);
     if (teamTokens.length !== team.members.length) {
-      message.error("队伍中存在当前浏览器未找到的账号，请重新配置");
-      return false;
+      throw new Error("队伍中存在当前浏览器未找到的账号，请重新配置");
     }
     if (teamTokens.length < 2) {
-      message.error("队伍中的可用浏览器账号不足 2 个");
-      return false;
+      throw new Error("队伍中的可用浏览器账号不足 2 个");
     }
-
-    isRunning.value = true;
-    shouldStop.value = false;
-    currentRunningTokenId.value = null;
-    teamTokens.forEach((token) => {
-      tokenStatus.value[token.id] = "waiting";
-    });
-
     const clients = new Map(
       teamTokens.map((token) => [
         String(token.id),
@@ -360,6 +343,184 @@ export function createTasksNightmare(deps) {
         });
       },
     });
+    return { team, teamTokens, clients, runner };
+  };
+
+  const nightmareTeamStatus = async (teamInput) => {
+    const team = assertValidNightmareTeam(teamInput);
+    const leaderId = String(team.leaderTokenId);
+    const leaderToken = tokens.value.find(
+      (token) => String(token.id) === leaderId,
+    );
+    if (!leaderToken) throw new Error("队长账号未在当前浏览器中找到");
+    const client = createNightmareBrowserClient(tokenStore, leaderToken);
+    const runner = new NightmareRunner({
+      clients: new Map([[leaderId, client]]),
+      tokens: new Map([[leaderId, leaderToken]]),
+      log: () => {},
+    });
+    try {
+      await client.connect(15_000);
+      const current = await runner.currentNightmareTeam(leaderId);
+      if (!current?.teamId) {
+        return {
+          status: "none",
+          teamId: null,
+          roomId: null,
+          memberCount: 0,
+          preparedCount: 0,
+        };
+      }
+      const response = await client
+        .sendWithPromise(
+          "matchteam_getteaminfo",
+          { teamId: current.teamId },
+          8_000,
+        )
+        .catch(() => ({}));
+      const members = response?.teamInfo?.fightRoleBase || [];
+      const roleInfo = await runner.getRoleInfo(leaderId).catch(() => null);
+      const roomId = String(extractNightmareRoleInfo(roleInfo)?.roomId || "");
+      return {
+        status: roomId ? "challenge" : "team",
+        teamId: String(current.teamId),
+        roomId: roomId || null,
+        memberCount: members.length || team.members.length,
+        preparedCount: members.filter(
+          (member) => Number(member?.prepared) === 1,
+        ).length,
+      };
+    } finally {
+      runner.dispose();
+      client.disconnect();
+    }
+  };
+
+  const nightmarePrepareTeam = async (teamInput) => {
+    if (isRunning.value) {
+      message.warning("当前已有批量任务正在执行");
+      return false;
+    }
+    let runtime;
+    try {
+      runtime = buildTeamRuntime(teamInput);
+    } catch (error) {
+      message.error(error.message);
+      return false;
+    }
+    const { team, teamTokens, clients, runner } = runtime;
+    isRunning.value = true;
+    shouldStop.value = false;
+    currentRunningTokenId.value = null;
+    teamTokens.forEach((token) => {
+      tokenStatus.value[token.id] = "running";
+    });
+    try {
+      await Promise.all(
+        [...clients.values()].map((client) => client.connect(15_000)),
+      );
+      const result = await runner.prepareWithRetry(team, {
+        maxAttempts: NIGHTMARE_PREPARATION_ATTEMPTS,
+      });
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: `十殿队伍已创建或复用：${team.name}，队伍号 ${result.teamId}，可用成员 ${result.activeTokenIds.length} 人`,
+        type: "success",
+      });
+      message.success("十殿队伍已创建并完成准备");
+      return true;
+    } catch (error) {
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: `创建十殿队伍失败：${error.message || error}`,
+        type: "error",
+      });
+      message.error(`创建十殿队伍失败：${error.message || error}`);
+      return false;
+    } finally {
+      runner.dispose();
+      for (const client of clients.values()) client.disconnect();
+      isRunning.value = false;
+      currentRunningTokenId.value = null;
+    }
+  };
+
+  const nightmareDisbandTeam = async (teamInput) => {
+    if (isRunning.value) {
+      message.warning("当前已有批量任务正在执行");
+      return false;
+    }
+    let runtime;
+    try {
+      runtime = buildTeamRuntime(teamInput);
+    } catch (error) {
+      message.error(error.message);
+      return false;
+    }
+    const { team, teamTokens, clients, runner } = runtime;
+    isRunning.value = true;
+    shouldStop.value = false;
+    currentRunningTokenId.value = null;
+    teamTokens.forEach((token) => {
+      tokenStatus.value[token.id] = "running";
+    });
+    try {
+      await Promise.all(
+        [...clients.values()].map((client) => client.connect(15_000)),
+      );
+      runner.leaderTokenId = String(team.leaderTokenId);
+      await runner.initializeRoleIds();
+      await runner.findExistingRoom(team).catch(() => null);
+      await runner.dismissChallenge(team);
+      const restored = await runner.restoreFormations();
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: `十殿队伍“${team.name}”已解散${
+          restored.success ? "，竞技场阵容已恢复" : "，部分竞技场阵容待恢复"
+        }`,
+        type: restored.success ? "success" : "warning",
+      });
+      message.success(
+        restored.success
+          ? "十殿队伍已解散，竞技场阵容已恢复"
+          : "十殿队伍已解散，部分竞技场阵容恢复失败",
+      );
+      return true;
+    } catch (error) {
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: `解散十殿队伍失败：${error.message || error}`,
+        type: "error",
+      });
+      message.error(`解散十殿队伍失败：${error.message || error}`);
+      return false;
+    } finally {
+      runner.dispose();
+      for (const client of clients.values()) client.disconnect();
+      isRunning.value = false;
+      currentRunningTokenId.value = null;
+    }
+  };
+
+  const nightmareChallenge = async (teamInput) => {
+    if (isRunning.value) {
+      message.warning("当前已有批量任务正在执行");
+      return false;
+    }
+    let runtime;
+    try {
+      runtime = buildTeamRuntime(teamInput);
+    } catch (error) {
+      message.error(error.message);
+      return false;
+    }
+    const { team, teamTokens, clients, runner } = runtime;
+    isRunning.value = true;
+    shouldStop.value = false;
+    currentRunningTokenId.value = null;
+    teamTokens.forEach((token) => {
+      tokenStatus.value[token.id] = "waiting";
+    });
     const savedState = loadManualRunState(team.id);
 
     const connectAll = () =>
@@ -377,6 +538,16 @@ export function createTasksNightmare(deps) {
         tokenStatus.value[token.id] = "running";
       });
       await connectAll();
+      const existingTeam = await runner
+        .currentNightmareTeam(team.leaderTokenId)
+        .catch(() => null);
+      addLog({
+        time: new Date().toLocaleTimeString(),
+        message: existingTeam?.teamId
+          ? `检测到游戏内已有十殿队伍 ${existingTeam.teamId}，按现有流程继续执行`
+          : "未检测到游戏内十殿队伍，将按流程自动创建队伍",
+        type: "info",
+      });
 
       const result = await runner.runChallenge(team, {
         state: savedState || {},
@@ -445,6 +616,9 @@ export function createTasksNightmare(deps) {
   return {
     nightmareAutoLottery,
     nightmareCharmPurchase,
+    nightmareTeamStatus,
+    nightmarePrepareTeam,
+    nightmareDisbandTeam,
     nightmareChallenge,
   };
 }
