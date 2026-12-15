@@ -74,3 +74,38 @@ export function formatRewardNames(reward, sep = "、") {
     .map(([id, value]) => `${id === 0 ? "钻石" : itemName(id)}x${value}`)
     .join(sep);
 }
+
+/**
+ * 奖励累加器：把一次任务里多次请求返回的 reward 合并起来，用于末尾写总结日志。
+ *
+ * 用法：
+ *   const acc = createRewardAccumulator();
+ *   acc.add(res?.reward);          // 每次领奖/抽奖后都塞一次，传空数组也没事
+ *   acc.format();                  // 「皮肤币x4、彩玉x2、四圣蓝玉x50」
+ * @returns {{add: (reward: any) => void, isEmpty: () => boolean, toReward: () => Array<{itemId: number, value: number}>, format: (sep?: string) => string}}
+ *   累加器；toReward() 可直接回喂 formatRewardNames
+ */
+export function createRewardAccumulator() {
+  const merged = new Map();
+  /** 把 Map 摊平成 reward 数组 */
+  const toReward = () =>
+    [...merged.entries()].map(([itemId, value]) => ({ itemId, value }));
+  return {
+    add(reward) {
+      if (!Array.isArray(reward)) return;
+      for (const item of reward) {
+        const id = Number(item?.itemId ?? 0);
+        const value = Number(item?.value ?? 0);
+        if (!value) continue;
+        merged.set(id, (merged.get(id) || 0) + value);
+      }
+    },
+    isEmpty() {
+      return merged.size === 0;
+    },
+    toReward,
+    format(sep = "、") {
+      return merged.size === 0 ? "无奖励" : formatRewardNames(toReward(), sep);
+    },
+  };
+}

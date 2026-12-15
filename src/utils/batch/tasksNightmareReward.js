@@ -11,7 +11,7 @@ import { runWithDailyTaskLock } from "@/utils/dailyTaskState";
  * 流程：领铃铛 → 把剩余次数全部 roll 掉 → 尝试领额外次数 → 领到就继续 roll → 领不到就结束。
  * 判定完全以服务端回执为准，不硬编码“5 次”规则（服务端拒绝就当成没有可领次数）。
  */
-import { formatRewardNames } from "@/utils/itemNames";
+import { createRewardAccumulator, formatRewardNames } from "@/utils/itemNames";
 
 /** 单次 roll 之间的间隔（ms）。实测服务端没有强制 CD，界面那圈是纯客户端动画 */
 const ROLL_DELAY_MS = 1000;
@@ -85,6 +85,10 @@ export function createTasksNightmareReward(deps) {
             tokenStore.sendMessageWithPromise(tokenId, cmd, params, timeout);
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+          // 本次执行的全部奖励（铃铛 / roll / 额外次数 / 功德簿），最后汇成一行总结
+          const rewardAcc = createRewardAccumulator();
+          let bellClaims = 0;
+
           // 1) 先读一次状态，拿到剩余次数与已 roll 记录
           let left = 0;
           let roleInfo = null;
@@ -104,6 +108,8 @@ export function createTasksNightmareReward(deps) {
           try {
             const res = await send("nightmare_claimweekreward", {});
             left = Number(res?.weekAward?.turntableLeftCnt ?? left);
+            bellClaims += 1;
+            rewardAcc.add(res?.reward);
             log(
               `领取铃铛：${formatRewardNames(res?.reward)}｜可 roll ${left} 次`,
               "success",
@@ -123,6 +129,7 @@ export function createTasksNightmareReward(deps) {
                 const res = await send("nightmare_clickturntable", {});
                 left = Number(res?.weekAward?.turntableLeftCnt ?? left - 1);
                 rolls += 1;
+                rewardAcc.add(res?.reward);
                 const conf =
                   res?.confIdList && res.confIdList.length
                     ? `（conf ${res.confIdList.join(",")}）`
@@ -147,6 +154,7 @@ export function createTasksNightmareReward(deps) {
                 res?.weekAward?.turntableLeftCnt ?? left + 1,
               );
               extraTurns += 1;
+              rewardAcc.add(res?.reward);
               log(
                 `领取额外次数：${formatRewardNames(res?.reward)}｜可 roll ${newLeft} 次`,
                 "success",
@@ -180,6 +188,7 @@ export function createTasksNightmareReward(deps) {
                   "success",
                 );
                 bookClaimed += 1;
+                rewardAcc.add(res?.reward);
                 confId = Number(res?.nightMare?.bookRewardConfId ?? confId + 1);
                 score = Number(res?.nightMare?.bookScore ?? score);
                 await sleep(600);
@@ -191,14 +200,16 @@ export function createTasksNightmareReward(deps) {
 
           tokenStatus.value[tokenId] =
             rolls || bookClaimed ? "completed" : "pending";
+          // 总结：本次执行了多少次、合计拿到什么
           const doneParts = [];
+          if (bellClaims) doneParts.push(`领铃铛 ${bellClaims} 次`);
           if (rolls) doneParts.push(`roll ${rolls} 次`);
           if (extraTurns) doneParts.push(`领额外次数 ${extraTurns} 次`);
           if (bookClaimed) doneParts.push(`功德簿 ${bookClaimed} 档`);
           log(
             doneParts.length
-              ? `完成：${doneParts.join("，")}`
-              : "没有可执行的 roll（铃铛未领取或已用完），功德簿也无可领档位",
+              ? `总结：本次${doneParts.join("、")}，累计获得：${rewardAcc.format()}`
+              : "总结：本次没有可执行的 roll（铃铛未领取或已用完），功德簿也无可领档位",
             doneParts.length ? "success" : "warning",
           );
         });

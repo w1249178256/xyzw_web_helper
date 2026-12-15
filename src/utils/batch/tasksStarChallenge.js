@@ -11,7 +11,7 @@ import { runWithDailyTaskLock } from "@/utils/dailyTaskState";
  * 三色钥匙 id：铜 36997 / 银 36998 / 金 36999。
  * 金盘没次数时客户端直接拦（提示「挑战阎罗获得寻宝次数」），所以这里先看次数再发请求。
  */
-import { formatRewardNames } from "@/utils/itemNames";
+import { createRewardAccumulator, formatRewardNames } from "@/utils/itemNames";
 
 /** 三色寻宝次数（按界面顺序：铜 → 银 → 金） */
 const TURNTABLE_KEYS = [
@@ -92,6 +92,10 @@ export function createTasksStarChallenge(deps) {
             tokenStore.sendMessageWithPromise(tokenId, cmd, params, timeout);
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+          // 本次执行的全部奖励（进度奖励 + 每次转盘），最后汇成一行总结
+          const rewardAcc = createRewardAccumulator();
+          let claimCount = 0;
+
           // 1) 读一次状态，看哪些进度奖励还没领、三色各剩多少次
           let roleNMExt = {};
           try {
@@ -115,13 +119,19 @@ export function createTasksStarChallenge(deps) {
             if (nextClaimed) {
               roleNMExt = { ...roleNMExt, ...(res?.roleNMExt || {}) };
             }
+            claimCount += 1;
+            rewardAcc.add(res?.reward);
             log(`领取进度奖励：${formatRewardNames(res?.reward)}`, "success");
           } catch (error) {
             log(`进度奖励已领取完：${shortError(error)}`);
           }
 
-          // 3) 三色转盘依次转完
+          // 3) 三色转盘依次转完（每个盘单独计数：铜/银/金各从 1 开始）
           let totalDraws = 0;
+          /** 每个盘各转了多少次，用于总结 */
+          const drawsByKey = new Map(
+            TURNTABLE_KEYS.map((key) => [key.label, 0]),
+          );
           for (const key of TURNTABLE_KEYS) {
             if (shouldStop.value) break;
             let left = Number(roleNMExt.hasKeyCntMap?.[key.itemId] ?? 0);
@@ -129,6 +139,7 @@ export function createTasksStarChallenge(deps) {
               log(`${key.label}：没有寻宝次数（挑战阎罗可获得寻宝次数）`);
               continue;
             }
+            let keyDraws = 0;
             for (let i = 0; i < Math.min(left, MAX_DRAW_PER_KEY); i++) {
               if (shouldStop.value) break;
               try {
@@ -139,12 +150,15 @@ export function createTasksStarChallenge(deps) {
                 if (Number.isFinite(Number(next))) left = Number(next);
                 else left -= 1;
                 totalDraws += 1;
+                keyDraws += 1;
+                drawsByKey.set(key.label, keyDraws);
+                rewardAcc.add(res?.reward);
                 const conf =
                   res?.confIdList && res.confIdList.length
                     ? `（conf ${res.confIdList.join(",")}）`
                     : "";
                 log(
-                  `${key.label} 第 ${totalDraws} 次${conf}：${formatRewardNames(res?.reward)}｜剩余 ${left}`,
+                  `${key.label} 第 ${keyDraws} 次${conf}：${formatRewardNames(res?.reward)}｜剩余 ${left}`,
                 );
               } catch (error) {
                 log(`${key.label} 转盘失败：${shortError(error)}`, "warning");
@@ -154,10 +168,23 @@ export function createTasksStarChallenge(deps) {
             }
           }
 
-          tokenStatus.value[tokenId] = totalDraws ? "completed" : "pending";
+          tokenStatus.value[tokenId] =
+            totalDraws || claimCount ? "completed" : "pending";
+
+          // 4) 总结：本次执行了多少次、合计拿到什么
+          const summaryParts = [];
+          if (claimCount) summaryParts.push(`领取进度奖励 ${claimCount} 次`);
+          if (totalDraws) {
+            const perKey = TURNTABLE_KEYS.map(
+              (key) => `${key.label} ${drawsByKey.get(key.label) || 0}`,
+            ).join("｜");
+            summaryParts.push(`转盘 ${totalDraws} 次（${perKey}）`);
+          }
           log(
-            totalDraws ? `完成：共转 ${totalDraws} 次` : "没有可转的寻宝次数",
-            totalDraws ? "success" : "warning",
+            summaryParts.length
+              ? `总结：本次${summaryParts.join("，")}，累计获得：${rewardAcc.format()}`
+              : "总结：本次没有可领的奖励，也没有可转的寻宝次数",
+            summaryParts.length ? "success" : "warning",
           );
         });
       } catch (error) {
