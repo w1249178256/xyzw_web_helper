@@ -311,6 +311,9 @@ export function registerDefaultCommands(reg) {
     // 队伍相关
     .register("presetteam_getinfo")
     .register("presetteam_getinfo")
+    .register("presetteam_typegetinfo", {
+      types: [101, 102, 103, 104, 105, 106, 107, 108],
+    })
     .register("presetteam_setteam")
     .register("presetteam_saveteam", { teamId: 1 })
     .register("role_gettargetteam")
@@ -350,6 +353,14 @@ export function registerDefaultCommands(reg) {
     .register("nightmare_claimturnrewardtimes")
     .register("nightmare_getcharm")
     .register("nightmare_buycharm")
+    .register("nmext_getinfo")
+    .register("nmext_startboss", {
+      bossId: 1,
+      battleTeam: {},
+      lordWeaponId: 0,
+      presetTeamType: 0,
+      petUId: "",
+    })
     .register("dungeon_selecthero")
     .register("bosstower_gethelprank")
     .register("dungeon_buymerchant")
@@ -1283,6 +1294,8 @@ export class XyzwWebSocketClient {
       nightmare_claimturnrewardtimesresp: "nightmare_claimturnrewardtimes",
       nightmare_getcharmresp: "nightmare_getcharm",
       nightmare_buycharmresp: "nightmare_buycharm",
+      nmext_getinforesp: "nmext_getinfo",
+      nmext_startbossresp: "nmext_startboss",
       fight_startlevelresp: "fight_startlevel",
       fight_calcleveltimeresp: "fight_calcleveltime",
       fight_levelresp: "fight_level",
@@ -1312,6 +1325,7 @@ export class XyzwWebSocketClient {
       arena_getarearankresp: "arena_getarearank",
       presetteam_saveteamresp: "presetteam_saveteam",
       presetteam_getinforesp: "presetteam_getinfo",
+      presetteam_typegetinforesp: "presetteam_typegetinfo",
       mail_claimallattachmentresp: "mail_claimallattachment",
       store_buyresp: "store_purchase",
       store_getpurchaseresp: "store_getpurchase",

@@ -14,6 +14,10 @@ import {
   NightmareRunner,
 } from "@/utils/nightmareRunner";
 import { assertValidNightmareTeam } from "@/utils/nightmareSettings";
+import {
+  isNightmareStarRateLimit,
+  runNightmareStarChallenge,
+} from "@/utils/nightmareStarChallenge";
 
 const LOTTERY_MAX_ROUNDS = 3;
 const LOTTERY_RETRY_DELAY_MS = 15_000;
@@ -207,6 +211,94 @@ export function createTasksNightmare(deps) {
       message.warning("十殿抽奖结束，仍有账号未完成，可再次执行");
     } else {
       message.success("批量十殿抽奖结束");
+    }
+  };
+
+  const runStarAccount = async (tokenId) => {
+    const token = tokens.value.find((entry) => entry.id === tokenId);
+    if (!token) {
+      tokenStatus.value[tokenId] = "failed";
+      return false;
+    }
+    tokenStatus.value[tokenId] = "running";
+    const log = logFor(token);
+    let ownsSlot = false;
+    try {
+      await ensureConnection(tokenId, 2, (owned) => {
+        ownsSlot = owned;
+      });
+      if (shouldStop.value) {
+        tokenStatus.value[tokenId] = "stopped";
+        return false;
+      }
+
+      const roleId = resolveTokenRoleId(token);
+      const result = await runNightmareStarChallenge(sendFor(tokenId), {
+        roleId,
+        expectedRoleId: roleId || null,
+        log,
+      });
+      tokenStatus.value[tokenId] = result.success ? "completed" : "pending";
+      log(
+        result.summary,
+        result.success ? (result.skipped ? "warning" : "success") : "warning",
+      );
+      return Boolean(result.success);
+    } catch (error) {
+      const retryable =
+        isNightmareStarRateLimit(error) || Boolean(error?.retryable);
+      tokenStatus.value[tokenId] = retryable ? "pending" : "failed";
+      log(
+        retryable
+          ? "十殿星级挑战遇到服务器限流，可稍后再次执行"
+          : `十殿星级挑战失败：${error.message || error}`,
+        retryable ? "warning" : "error",
+      );
+      return false;
+    } finally {
+      cleanupConnection(tokenId, token, ownsSlot);
+    }
+  };
+
+  /**
+   * 十殿星级挑战：
+   * - 只处理当前选中的账号；
+   * - 1～8 层优先使用各层 101～108 预设阵容；
+   * - 每层仅在没有服务器记录时挑战一次，已有次数或星级直接跳过；
+   * - 不自动领取星章，也不自动抽星级罗盘。
+   */
+  const nightmareStarChallenge = async () => {
+    if (selectedTokens.value.length === 0) return;
+    if (isRunning.value) {
+      message.warning("当前已有批量任务正在执行");
+      return;
+    }
+    isRunning.value = true;
+    shouldStop.value = false;
+    currentRunningTokenId.value = null;
+    selectedTokens.value.forEach((tokenId) => {
+      tokenStatus.value[tokenId] = "waiting";
+    });
+    addLog({
+      time: new Date().toLocaleTimeString(),
+      message: `=== 开始十殿星级挑战：已选 ${selectedTokens.value.length} 个账号 ===`,
+      type: "info",
+    });
+
+    await Promise.all(selectedTokens.value.map(runStarAccount));
+
+    isRunning.value = false;
+    currentRunningTokenId.value = null;
+    if (shouldStop.value) {
+      message.info("十殿星级挑战已停止");
+    } else if (
+      selectedTokens.value.some((tokenId) =>
+        ["failed", "pending", "stopped"].includes(tokenStatus.value[tokenId]),
+      )
+    ) {
+      message.warning("十殿星级挑战结束，部分账号未完成，可再次执行");
+    } else {
+      message.success("十殿星级挑战结束");
     }
   };
 
@@ -615,6 +707,7 @@ export function createTasksNightmare(deps) {
 
   return {
     nightmareAutoLottery,
+    nightmareStarChallenge,
     nightmareCharmPurchase,
     nightmareTeamStatus,
     nightmarePrepareTeam,

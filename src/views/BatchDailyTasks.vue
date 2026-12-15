@@ -462,6 +462,13 @@
                 </n-button>
                 <n-button
                   size="small"
+                  @click="nightmareStarChallenge"
+                  :disabled="isRunning || selectedTokens.length === 0"
+                >
+                  十殿星级挑战
+                </n-button>
+                <n-button
+                  size="small"
                   @click="batchmengjing"
                   :disabled="
                     isRunning ||
@@ -6370,6 +6377,7 @@ const { batchApexGuess } = tasksApex;
 const tasksNightmare = createTasksNightmare(createTaskDeps());
 const {
   nightmareAutoLottery,
+  nightmareStarChallenge,
   nightmareCharmPurchase,
   nightmareTeamStatus,
   nightmarePrepareTeam,

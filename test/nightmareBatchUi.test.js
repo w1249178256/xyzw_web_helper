@@ -34,6 +34,7 @@ test("十殿抽奖 is a direct batch button and requires selected accounts", () 
   );
   assert.match(batchDaily, /createTasksNightmare\(createTaskDeps\(\)\)/);
   assert.match(batchDaily, /nightmareAutoLottery,/);
+  assert.match(batchDaily, /nightmareStarChallenge,/);
   assert.match(batchDaily, /nightmareCharmPurchase,/);
   assert.match(batchDaily, /nightmareChallenge,/);
   assert.match(
@@ -42,6 +43,31 @@ test("十殿抽奖 is a direct batch button and requires selected accounts", () 
   );
   assert.equal(
     availableTasks.some((task) => task.value === "nightmareAutoLottery"),
+    false,
+  );
+});
+
+test("十殿星级挑战 is a direct dungeon-tab button that requires selected accounts", () => {
+  const dungeonTab = batchDaily.match(
+    /<n-tab-pane name="dungeon" tab="副本">([\s\S]*?)<\/n-tab-pane>/,
+  )?.[1];
+  assert.ok(dungeonTab);
+  assert.match(
+    dungeonTab,
+    /@click="nightmareStarChallenge"[\s\S]{0,180}:disabled="isRunning \|\| selectedTokens\.length === 0"[\s\S]{0,80}十殿星级挑战/,
+  );
+  assert.match(
+    batchDaily,
+    /const \{\s*nightmareAutoLottery,\s*nightmareStarChallenge,\s*nightmareCharmPurchase,/,
+  );
+  assert.match(nightmareTasks, /runNightmareStarChallenge/);
+  assert.match(nightmareTasks, /nightmareStarChallenge = async/);
+  assert.match(
+    nightmareTasks,
+    /Promise\.all\(selectedTokens\.value\.map\(runStarAccount\)\)/,
+  );
+  assert.equal(
+    availableTasks.some((task) => task.value === "nightmareStarChallenge"),
     false,
   );
 });
@@ -74,10 +100,24 @@ test("ten-hall lottery and charm commands are registered with response mappings"
     "nightmare_claimturnrewardtimes",
     "nightmare_getcharm",
     "nightmare_buycharm",
+    "nmext_getinfo",
   ]) {
     assert.match(websocket, new RegExp(`\\.register\\("${command}"\\)`));
     assert.match(websocket, new RegExp(`${command}resp: "${command}"`));
   }
+  assert.match(websocket, /\.register\("nmext_getinfo"\)/);
+  assert.match(websocket, /\.register\("nmext_startboss"/);
+  assert.match(websocket, /nmext_getinforesp: "nmext_getinfo"/);
+  assert.match(websocket, /nmext_startbossresp: "nmext_startboss"/);
+  assert.match(websocket, /presetteam_typegetinfo/);
+  assert.match(
+    websocket,
+    /presetteam_typegetinforesp: "presetteam_typegetinfo"/,
+  );
+  assert.match(
+    websocket,
+    /\.register\("presetteam_typegetinfo", \{\s*types: \[101, 102, 103, 104, 105, 106, 107, 108\],?\s*\}\)/,
+  );
   assert.match(websocket, /400340: "操作过快，请稍后重试"/);
   assert.match(websocket, /400312: "操作过快，请稍后再试"/);
 });
@@ -119,7 +159,9 @@ test("自动十殿 only exposes browser-side manual configuration and execution"
   assert.match(nightmareTasks, /nightmarePaused/);
   assert.match(nightmareTasks, /检测到游戏内已有十殿队伍/);
   assert.match(nightmareTasks, /未检测到游戏内十殿队伍/);
-  assert.doesNotMatch(nightmareTasks, /nightmareStarChallenge/);
+  assert.match(nightmareTasks, /runNightmareStarChallenge/);
+  assert.match(nightmareTasks, /nightmareStarChallenge = async/);
+  assert.match(nightmareTasks, /不自动领取星章，也不自动抽星级罗盘/);
 });
 
 test("automatic ten-hall room and team protocols are registered", () => {
