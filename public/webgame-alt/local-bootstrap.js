@@ -51,10 +51,17 @@
     }
   }
 
-  function renderFatalText() {
+  /**
+   * 渲染致命错误页。
+   * 第二行带上具体原因，方便手机上直接截图定位（读种子 / BIN 解码 / 装隔离补丁）。
+   * @param {string} [reason] 真实原因
+   */
+  function renderFatalText(reason) {
     const render = () => {
       if (root.document?.body) {
-        root.document.body.textContent = "游戏账号隔离初始化失败";
+        root.document.body.style.whiteSpace = "pre-wrap";
+        root.document.body.textContent =
+          "游戏账号隔离初始化失败" + (reason ? `\n${reason}` : "");
       }
     };
     if (root.document?.body) render();
@@ -116,7 +123,9 @@
   if (!bin) {
     // 多账号缺种子：立即上报 fatal，避免父窗口长时间超时。
     if (isMulti) {
-      renderFatalText();
+      renderFatalText(
+        `读取不到账号种子（scope=${scope || "空"}，bin_id=${requestedBinId || "空"}，inline=${inlineHex ? "有" : "无"}）`,
+      );
       postToParent("fatal", "bridge-install-failed");
     }
     return;
@@ -124,9 +133,9 @@
   let accountBase64;
   try {
     accountBase64 = hexToBase64(bin.hex);
-  } catch {
+  } catch (error) {
     if (isMulti) {
-      renderFatalText();
+      renderFatalText(`BIN 解码失败：${error?.message || error}`);
       postToParent("fatal", "bridge-install-failed");
     }
     return;
@@ -230,8 +239,8 @@
       ) {
         throw new Error("account seed missing after install");
       }
-    } catch {
-      renderFatalText();
+    } catch (error) {
+      renderFatalText(`隔离补丁安装失败：${error?.message || error}`);
       postToParent("fatal", "bridge-install-failed");
       return;
     }

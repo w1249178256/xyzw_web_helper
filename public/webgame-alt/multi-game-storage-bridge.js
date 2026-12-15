@@ -288,11 +288,16 @@
   const api = { validateScope, createScopedStorageAdapter, install };
   root.MultiGameStorageBridge = api;
 
-  // Self-init is only for legacy multi-game.html.
-  // On index.html, local-bootstrap.js handles seeding and install() in the
-  // correct order (read raw localStorage → derive accountBase64 → install bridge).
-  const isIndexHtml = root.location?.pathname?.endsWith("index.html");
-  if (root.window === root && root.document && !isIndexHtml) {
+  // Self-init is only for legacy multi-game.html（旧 multi.html 壳）.
+  // 注意不要用 pathname.endsWith("index.html") 取反：CF Pages 会把
+  // `/webgame-alt/index.html?scope=…` 308 重写成 `/webgame-alt/?scope=…`，
+  // pathname 不再以 index.html 结尾 → 被误判成多开壳 → 隔离补丁装两次 →
+  // local-bootstrap 读不到种子 → 报「游戏账号隔离初始化失败」。
+  // 改为精确匹配 multi.html 文件名，其它情况都交给 local-bootstrap 按顺序装。
+  const isLegacyMultiShell = /(?:\/|^)multi\.html$/.test(
+    root.location?.pathname || "",
+  );
+  if (root.window === root && root.document && isLegacyMultiShell) {
     const params = new URLSearchParams(root.location.search);
     const scopes = params.getAll("scope");
     const binIds = params.getAll("bin_id");

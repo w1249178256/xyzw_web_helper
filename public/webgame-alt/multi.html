@@ -201,10 +201,23 @@
         overflow: auto;
         padding: 12px;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(360px, 360px));
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(var(--pane-w, 360px), var(--pane-w, 360px))
+        );
         gap: 12px;
         align-content: start;
         justify-content: center;
+      }
+      /* 窗口设置：固定每行窗口数（自适应时不设 data-cols） */
+      #stage[data-cols="1"] {
+        grid-template-columns: var(--pane-w, 360px);
+      }
+      #stage[data-cols="2"] {
+        grid-template-columns: repeat(2, var(--pane-w, 360px));
+      }
+      #stage[data-cols="3"] {
+        grid-template-columns: repeat(3, var(--pane-w, 360px));
       }
       #stage .hint {
         grid-column: 1 / -1;
@@ -215,7 +228,7 @@
         line-height: 2;
       }
       .pane {
-        width: 360px;
+        width: min(var(--pane-w, 360px), calc(100vw - 24px));
         border-radius: 10px;
         overflow: hidden;
         background: #05121a;
@@ -270,6 +283,158 @@
         background: #000;
         display: block;
       }
+
+      /* ===== 悬浮按钮 / 抽屉遮罩 / 窗口设置面板 ===== */
+      #drawer-btn,
+      #settings-btn {
+        display: none;
+        position: fixed;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        z-index: 9100;
+        align-items: center;
+        gap: 4px;
+        background: #14303c;
+        color: #d8f4f2;
+        border: 1px solid #2b5b6b;
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-size: 12px;
+        box-shadow: 0 6px 18px #000a;
+        cursor: pointer;
+      }
+      #drawer-btn {
+        left: 12px;
+      }
+      #settings-btn {
+        right: 12px;
+      }
+      #aside-mask {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 9000;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      aside h1 .ops button {
+        white-space: nowrap;
+      }
+      /* 窗口设置面板（轻量，右下角弹出） */
+      #settings-panel {
+        position: fixed;
+        right: 12px;
+        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+        z-index: 9200;
+        width: min(300px, calc(100vw - 24px));
+        background: #0f2230;
+        border: 1px solid #2b5b6b;
+        border-radius: 12px;
+        padding: 12px 14px;
+        box-shadow: 0 10px 30px #000b;
+      }
+      #settings-panel[hidden] {
+        display: none;
+      }
+      .sp-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+      .sp-head button {
+        background: transparent;
+        border: 0;
+        color: #8fb3bd;
+        font-size: 16px;
+        cursor: pointer;
+        line-height: 1;
+      }
+      .sp-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 8px 0;
+        font-size: 12px;
+        color: #bfe6ea;
+      }
+      .sp-seg {
+        display: flex;
+        gap: 4px;
+      }
+      .sp-seg button,
+      #w-minus,
+      #w-plus,
+      #settings-reset {
+        background: #17313d;
+        border: 1px solid #2b5b6b;
+        color: #bfe6ea;
+        border-radius: 6px;
+        padding: 3px 9px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .sp-seg button.on {
+        background: #1f6f5c;
+        border-color: #2f9d83;
+        color: #dcfff6;
+      }
+      #w-val {
+        min-width: 52px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .sp-tip {
+        margin: 6px 0 8px;
+        font-size: 11px;
+        color: #7f9aa5;
+        line-height: 1.6;
+      }
+      #settings-reset {
+        width: 100%;
+      }
+
+      /* ===== 手机端（≤820px）：账号栏变抽屉、游戏区单列 ===== */
+      @media (max-width: 820px) {
+        body {
+          height: auto;
+          min-height: 100vh;
+        }
+        aside {
+          position: fixed;
+          z-index: 9001;
+          top: 0;
+          left: 0;
+          bottom: 0;
+          width: 86vw;
+          max-width: 340px;
+          flex: none;
+          transform: translateX(-105%);
+          transition: transform 0.22s ease;
+          box-shadow: 8px 0 30px #000a;
+        }
+        body.drawer-open aside {
+          transform: translateX(0);
+        }
+        body.drawer-open #aside-mask {
+          display: block;
+        }
+        #drawer-btn,
+        #settings-btn {
+          display: flex;
+        }
+        /* 手机竖屏始终单列：覆盖 data-cols 的多列设置 */
+        #stage,
+        #stage[data-cols] {
+          grid-template-columns: 1fr;
+          justify-content: center;
+          overflow-x: hidden;
+          padding: 12px 8px 90px;
+        }
+        .pane {
+          width: min(var(--pane-w, 360px), calc(100vw - 24px));
+        }
+      }
     </style>
   </head>
   <body>
@@ -277,6 +442,9 @@
       <h1>
         <span>多开账号</span>
         <span class="ops">
+          <button id="settings-desk" title="每行窗口数 / 画面宽度">
+            窗口设置
+          </button>
           <button id="purge">清缓存</button>
           <button id="refresh">刷新</button>
         </span>
@@ -285,6 +453,46 @@
       <div id="groups"></div>
       <div id="accounts"><div id="empty">正在读取账号…</div></div>
     </aside>
+
+    <!-- 手机端：账号栏抽屉的遮罩 + 左下「☰ 账号栏」/ 右下「⚙ 窗口设置」悬浮按钮 -->
+    <div id="aside-mask"></div>
+    <button id="drawer-btn" type="button" aria-label="打开账号栏">
+      ☰ 账号栏
+    </button>
+    <button id="settings-btn" type="button" aria-label="窗口设置">
+      ⚙ 窗口设置
+    </button>
+
+    <div id="settings-panel" hidden>
+      <div class="sp-head">
+        <strong>窗口设置</strong>
+        <button id="settings-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="sp-row">
+        <span>每行窗口数</span>
+        <span class="sp-seg" id="cols-seg">
+          <button type="button" data-cols="auto">自适应</button>
+          <button type="button" data-cols="1">1</button>
+          <button type="button" data-cols="2">2</button>
+          <button type="button" data-cols="3">3</button>
+        </span>
+      </div>
+      <div class="sp-row">
+        <span>画面宽度</span>
+        <span class="sp-seg">
+          <button type="button" id="w-minus">−</button>
+          <output id="w-val">360px</output>
+          <button type="button" id="w-plus">+</button>
+        </span>
+      </div>
+      <p class="sp-tip">
+        高度按 9:16 自动跟随；手机竖屏恒定单列，只调宽度。改完即时生效并会记住。
+      </p>
+      <button type="button" id="settings-reset">
+        恢复默认（自适应 / 360px）
+      </button>
+    </div>
+
     <main id="stage">
       <div class="hint">
         左侧选择一个账号开始<br />
@@ -1379,6 +1587,136 @@
               "已清理 " + count + " 条多开缓存，当前占用约 " + storageUsageKb() + " KB",
             );
           });
+        }
+
+        /* ===== 窗口设置：每行窗口数 / 画面宽度，改完即时生效并记住 ===== */
+        var PANE_CFG_KEY = "webgame-alt:pane-config:v1";
+        var PANE_DEFAULT = { cols: "auto", width: 360 };
+        var paneCfg = { cols: PANE_DEFAULT.cols, width: PANE_DEFAULT.width };
+        try {
+          var savedCfg = JSON.parse(safeGet(PANE_CFG_KEY) || "null");
+          if (savedCfg) {
+            if (
+              savedCfg.cols === "auto" ||
+              /^[123]$/.test(String(savedCfg.cols))
+            ) {
+              paneCfg.cols = String(savedCfg.cols);
+            }
+            var savedW = Number(savedCfg.width);
+            if (savedW > 0) {
+              paneCfg.width = Math.min(720, Math.max(220, Math.round(savedW)));
+            }
+          }
+        } catch (e) {
+          /* 配置坏了就走默认 */
+        }
+        var settingsPanel = document.getElementById("settings-panel");
+        var settingsWval = document.getElementById("w-val");
+        var settingsColsSeg = document.getElementById("cols-seg");
+
+        function savePaneCfg() {
+          try {
+            localStorage.setItem(PANE_CFG_KEY, JSON.stringify(paneCfg));
+          } catch (e) {
+            /* 存不进去只影响下次记忆 */
+          }
+        }
+        function applyPaneCfg() {
+          document.body.style.setProperty("--pane-w", paneCfg.width + "px");
+          if (paneCfg.cols === "auto") stage.removeAttribute("data-cols");
+          else stage.setAttribute("data-cols", paneCfg.cols);
+          if (settingsWval) settingsWval.textContent = paneCfg.width + "px";
+          if (settingsColsSeg) {
+            var colBtns = settingsColsSeg.querySelectorAll("button");
+            for (var ci = 0; ci < colBtns.length; ci++) {
+              colBtns[ci].classList.toggle(
+                "on",
+                colBtns[ci].getAttribute("data-cols") === paneCfg.cols,
+              );
+            }
+          }
+        }
+        function setSettingsOpen(open) {
+          if (settingsPanel) settingsPanel.hidden = !open;
+        }
+        [document.getElementById("settings-btn"), document.getElementById("settings-desk")]
+          .forEach(function (btn) {
+            if (!btn) return;
+            btn.addEventListener("click", function () {
+              setSettingsOpen(settingsPanel ? settingsPanel.hidden : false);
+            });
+          });
+        var settingsClose = document.getElementById("settings-close");
+        if (settingsClose) {
+          settingsClose.addEventListener("click", function () {
+            setSettingsOpen(false);
+          });
+        }
+        if (settingsColsSeg) {
+          settingsColsSeg.addEventListener("click", function (ev) {
+            var b = ev.target && ev.target.closest
+              ? ev.target.closest("button[data-cols]")
+              : null;
+            if (!b) return;
+            paneCfg.cols = b.getAttribute("data-cols");
+            savePaneCfg();
+            applyPaneCfg();
+          });
+        }
+        function stepPaneWidth(delta) {
+          paneCfg.width = Math.min(720, Math.max(220, paneCfg.width + delta));
+          savePaneCfg();
+          applyPaneCfg();
+        }
+        var wMinus = document.getElementById("w-minus");
+        var wPlus = document.getElementById("w-plus");
+        if (wMinus) wMinus.addEventListener("click", function () { stepPaneWidth(-40); });
+        if (wPlus) wPlus.addEventListener("click", function () { stepPaneWidth(40); });
+        var settingsReset = document.getElementById("settings-reset");
+        if (settingsReset) {
+          settingsReset.addEventListener("click", function () {
+            paneCfg.cols = PANE_DEFAULT.cols;
+            paneCfg.width = PANE_DEFAULT.width;
+            savePaneCfg();
+            applyPaneCfg();
+          });
+        }
+        applyPaneCfg();
+
+        /* ===== 手机端：账号栏抽屉（点按钮开合 / 点遮罩关 / 开新窗口自动收） ===== */
+        var drawerBtn = document.getElementById("drawer-btn");
+        var asideMask = document.getElementById("aside-mask");
+        function setDrawer(open) {
+          document.body.classList.toggle("drawer-open", !!open);
+        }
+        if (drawerBtn) {
+          drawerBtn.addEventListener("click", function () {
+            setDrawer(!document.body.classList.contains("drawer-open"));
+          });
+        }
+        if (asideMask) {
+          asideMask.addEventListener("click", function () {
+            setDrawer(false);
+          });
+        }
+        window.addEventListener("orientationchange", function () {
+          setDrawer(false);
+        });
+        if (window.MutationObserver) {
+          new MutationObserver(function (mutations) {
+            for (var mi = 0; mi < mutations.length; mi++) {
+              var added = mutations[mi].addedNodes || [];
+              for (var ai = 0; ai < added.length; ai++) {
+                if (
+                  added[ai].nodeType === 1 &&
+                  /\bpane\b/.test(added[ai].className || "")
+                ) {
+                  setDrawer(false);
+                  return;
+                }
+              }
+            }
+          }).observe(stage, { childList: true });
         }
 
         refreshBtn.addEventListener("click", refresh);
