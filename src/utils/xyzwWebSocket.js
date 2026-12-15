@@ -347,6 +347,9 @@ export function registerDefaultCommands(reg) {
     .register("nightmare_claimweekreward")
     .register("nightmare_clickturntable")
     .register("nightmare_claimturnrewardtimes")
+    // 十殿功德簿进度奖励：抓包确认过命令名（2026-12-11），但之前没在客户端注册，
+    // 导致发请求时本地直接抛 `Unknown cmd: nightmare_claimbook`
+    .register("nightmare_claimbook")
     // 蟠桃/盐场战场服实时指令（PR #440 逆向：战场服 = domainName + sid2）
     .register("payload_enterbf", { bfId: "" })
     .register("payload_ping", { bfId: "" })
@@ -460,6 +463,8 @@ export function registerDefaultCommands(reg) {
     .register("matchteam_memberprepare", { teamId: "" })
     .register("matchteam_getteaminfo", { teamId: "" })
     .register("matchteam_dismiss", { teamId: "" })
+    // 退出队伍（星级组队页「退出」按钮用；抓包确认过，之前漏注册会报 Unknown cmd）
+    .register("matchteam_leave", { teamId: "" })
     // 星级挑战（功德簿）队伍录入：lockIds 一次可锁多人，回执只带 teamId，
     // 成员是否已录入看 fightRoleBase[].lockedTime（时间戳，0 表示未录入）
     .register("matchteam_lock", { teamId: "", lockIds: [] })
@@ -1368,6 +1373,7 @@ export class XyzwWebSocketClient {
       nightmare_clickturntableresp: "nightmare_clickturntable",
       // 领额外次数的回执复用 clickturntableresp
       nightmare_claimturnrewardtimesresp: "nightmare_claimturnrewardtimes",
+      nightmare_claimbookresp: "nightmare_claimbook",
       nmext_claimstarrewardresp: "nmext_claimstarreward",
       nmext_drawturntableresp: "nmext_drawturntable",
       fight_startlevelresp: "fight_startlevel",
@@ -1449,6 +1455,7 @@ export class XyzwWebSocketClient {
       matchteam_memberprepareresp: "matchteam_memberprepare",
       matchteam_getteaminforesp: "matchteam_getteaminfo",
       matchteam_dismissresp: "matchteam_dismiss",
+      matchteam_leaveresp: "matchteam_leave",
       matchteam_getrandteamlistresp: "matchteam_getrandteamlist",
       hero_calcpowerbyteamresp: "hero_calcpowerbyteam",
       matchteam_openteamresp: "matchteam_openteam",

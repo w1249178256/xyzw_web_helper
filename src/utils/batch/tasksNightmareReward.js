@@ -91,10 +91,8 @@ export function createTasksNightmareReward(deps) {
 
           // 1) 先读一次状态，拿到剩余次数与已 roll 记录
           let left = 0;
-          let roleInfo = null;
           try {
             const info = await send("nightmare_getroleinfo", {});
-            roleInfo = info;
             left = Number(info?.weekAward?.turntableLeftCnt ?? 0);
             const rolled = Object.keys(
               info?.weekAward?.turntableReward || {},
@@ -147,16 +145,28 @@ export function createTasksNightmareReward(deps) {
 
             if (shouldStop.value || left > 0) break;
 
-            // 4) 尝试领取额外次数；服务端拒绝就说明没有可领的了
+            // 4) 尝试领取额外次数；真正没有时会返回空奖励且可 roll 次数不增加
+            //    （实测「领取额外次数：无奖励｜可 roll 0 次」），不能只凭请求成功就计一次
             try {
+              const before = left;
               const res = await send("nightmare_claimturnrewardtimes", {});
               const newLeft = Number(
-                res?.weekAward?.turntableLeftCnt ?? left + 1,
+                res?.weekAward?.turntableLeftCnt ?? before + 1,
               );
+              const reward = Array.isArray(res?.reward) ? res.reward : [];
+              const hasReward = reward.some(
+                (item) => Number(item?.value ?? 0) > 0,
+              );
+              if (newLeft <= before && !hasReward) {
+                log(
+                  `没有可领取的额外次数了（可 roll ${newLeft} 次，无奖励）`,
+                );
+                break;
+              }
               extraTurns += 1;
-              rewardAcc.add(res?.reward);
+              rewardAcc.add(reward);
               log(
-                `领取额外次数：${formatRewardNames(res?.reward)}｜可 roll ${newLeft} 次`,
+                `领取额外次数：${formatRewardNames(reward)}｜可 roll ${newLeft} 次`,
                 "success",
               );
               left = newLeft;
@@ -169,33 +179,45 @@ export function createTasksNightmareReward(deps) {
             }
           }
 
+          // 5) 功德簿进度奖励放最后：不信本地读到的 bookScore / bookRewardConfId
+          //    （真机上 nightMareData 里这两个值常常是 0，会误判成「已领到第 0 档」直接跳过，
+          //     导致明明有档位可领却漏领）。这里改成不看分数，直接发 nightmare_claimbook。
+          //    注意：没有可领档位时服务端**不报错**，而是返回 ok + 空奖励
+          //    （实测连发 5 次会得到 1 条有奖 + 4 条「无奖励」且档位号不变），
+          //    所以以「回执里有没有 value > 0 的奖励」作为是否领到的判据，空奖励即停。
           let bookClaimed = 0;
-
-          // 5) 功德簿进度奖励放最后：即便没有铃铛/次数也照样检查（每 10 分一档，最高 5 档）
-          try {
-            const nm = roleInfo?.nightMareData || {};
-            let score = Number(nm.bookScore) || 0;
-            let confId = Number(nm.bookRewardConfId) || 0;
-            const target = Math.min(5, Math.floor(score / 10));
-            if (target <= confId) {
-              log(`功德簿：${score} 分，已领到第 ${confId} 档`);
-            } else {
-              for (let i = 0; i < 5 && confId < target; i++) {
-                if (shouldStop.value) break;
-                const res = await send("nightmare_claimbook", {});
+          for (let i = 0; i < 5; i++) {
+            if (shouldStop.value) break;
+            try {
+              const res = await send("nightmare_claimbook", {});
+              const reward = Array.isArray(res?.reward) ? res.reward : [];
+              const hasReward = reward.some(
+                (item) => Number(item?.value ?? 0) > 0,
+              );
+              if (!hasReward) {
                 log(
-                  `功德簿第 ${confId + 1} 档：${formatRewardNames(res?.reward)}`,
-                  "success",
+                  bookClaimed
+                    ? `功德簿已领完（本次共领 ${bookClaimed} 档）`
+                    : "功德簿暂无可领档位（服务端返回空奖励）",
                 );
-                bookClaimed += 1;
-                rewardAcc.add(res?.reward);
-                confId = Number(res?.nightMare?.bookRewardConfId ?? confId + 1);
-                score = Number(res?.nightMare?.bookScore ?? score);
-                await sleep(600);
+                break;
               }
+              const nextConf = Number(res?.nightMare?.bookRewardConfId);
+              bookClaimed += 1;
+              rewardAcc.add(reward);
+              log(
+                `功德簿第 ${Number.isFinite(nextConf) && nextConf > 0 ? nextConf : bookClaimed} 档：${formatRewardNames(reward)}`,
+                "success",
+              );
+            } catch (error) {
+              log(
+                bookClaimed
+                  ? `功德簿已领完（本次共领 ${bookClaimed} 档）：${shortError(error)}`
+                  : `功德簿暂无可领档位：${shortError(error)}`,
+              );
+              break;
             }
-          } catch (error) {
-            log(`功德簿领取跳过：${shortError(error)}`);
+            await sleep(600);
           }
 
           tokenStatus.value[tokenId] =
