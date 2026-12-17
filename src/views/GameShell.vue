@@ -16,7 +16,9 @@ const frameRef = ref(null);
 /** 重新加载 iframe（游戏卡住时用） */
 const reload = () => {
   if (!frameRef.value) return;
-  frameRef.value.src = props.src;
+  // 加时间戳绕开浏览器对静态 HTML 的缓存（multi.html 发版后要立刻拿到新版）
+  const sep = props.src.includes("?") ? "&" : "?";
+  frameRef.value.src = `${props.src}${sep}t=${Date.now()}`;
 };
 
 /** 新标签页打开（游戏需要更大画面时用） */

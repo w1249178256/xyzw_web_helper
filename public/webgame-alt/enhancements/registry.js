@@ -70,6 +70,77 @@
     });
   }
 
+  var POPUP_SCRIPT_ID = "xyzw-block-login-popup";
+  var POPUP_FLAG_KEY = "__block_login_popup_enabled";
+  var POPUP_WS_KEY = "__ws_block_login_popup";
+
+  /**
+   * 按工作台窗口设置同步「屏蔽登录弹窗」脚本的启停。
+   * - __ws_block_login_popup === "1"：启用并立即运行（首次加载时被禁用的也能跑起来）
+   * - __ws_block_login_popup === "0"：停用（脚本自身也会在下一拍发现 flag=0 后清掉定时器）
+   * - 没有该键：返回 0，不动（雪花面板手动开关优先）
+   * @param {any} manager ScriptManager
+   * @returns {number} 实际改动数（用于触发保存/重渲染）
+   */
+  function applyWindowSwitchOverrides(manager) {
+    var flag = null;
+    try {
+      flag = localStorage.getItem(POPUP_WS_KEY);
+    } catch (e) {}
+    if (flag !== "1" && flag !== "0") return 0;
+
+    var script = null;
+    for (var i = 0; i < manager.scripts.length; i++) {
+      if (manager.scripts[i] && manager.scripts[i].id === POPUP_SCRIPT_ID) {
+        script = manager.scripts[i];
+        break;
+      }
+    }
+    if (!script) return 0;
+
+    var want = flag === "1";
+    var changed = 0;
+    if (script.enabled !== want) {
+      script.enabled = want;
+      changed += 1;
+    }
+    try {
+      localStorage.setItem(POPUP_FLAG_KEY, want ? "1" : "0");
+    } catch (e) {}
+
+    var active =
+      manager.activeScripts && typeof manager.activeScripts.has === "function"
+        ? manager.activeScripts.has(script.id)
+        : false;
+
+    if (want) {
+      if (!active) {
+        try {
+          manager.runScript(script);
+          if (manager.activeScripts && manager.activeScripts.add) {
+            manager.activeScripts.add(script.id);
+          }
+          changed += 1;
+          console.log(TAG, "窗口设置要求启用:", script.name);
+        } catch (e) {
+          console.warn(TAG, "启用屏蔽登录弹窗失败:", e);
+        }
+      }
+    } else if (active) {
+      try {
+        manager.stopScript(script);
+      } catch (e) {}
+      try {
+        if (manager.activeScripts && manager.activeScripts.delete) {
+          manager.activeScripts.delete(script.id);
+        }
+      } catch (e) {}
+      changed += 1;
+      console.log(TAG, "窗口设置要求停用:", script.name);
+    }
+    return changed;
+  }
+
   function applyToManager(manager, entries) {
     var nowIso = new Date().toISOString();
     // 分类展示顺序以 manifest.categories 为准（雪花 renderScriptList 会读这个字段）
@@ -130,6 +201,10 @@
       added++;
       console.log(TAG, "已注册（默认关闭）:", b.name);
     });
+
+    // 多开工作台「窗口设置 → 屏蔽登录弹窗」：靠 __ws_block_login_popup=1/0 强制开/关本脚本；
+    // 没有这个键时一律不动（保留雪花面板里的手动开关状态）。
+    metaChanged += applyWindowSwitchOverrides(manager);
 
     if (!added && !refreshed && !metaChanged) return;
 
