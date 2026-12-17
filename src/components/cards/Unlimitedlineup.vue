@@ -34,7 +34,7 @@
           <n-button
             type="success"
             size="small"
-            @click="openAddHeroModal"
+            @click="openAddHeroModal()"
             :disabled="editingHeroes.length >= 5"
           >
             上阵英雄
@@ -71,100 +71,111 @@
           </h4>
           <div class="heroes-grid">
             <div
-              v-for="hero in editingHeroes"
-              :key="`${hero.heroId}-${hero.position}`"
+              v-for="slot in editingSlots"
+              :key="slot.position"
               class="hero-item"
               :class="{
-                dragging: draggedHeroId === hero.heroId,
-                'drag-over': dragOverPosition === hero.position,
+                'slot-empty': !slot.hero,
+                dragging: slot.hero && draggedHeroId === slot.hero.heroId,
+                'drag-over': dragOverPosition === slot.position,
               }"
-              draggable="true"
-              @dragstart="onDragStart($event, hero)"
+              :draggable="Boolean(slot.hero)"
+              @dragstart="slot.hero && onDragStart($event, slot.hero)"
               @dragend="onDragEnd"
-              @dragover.prevent="onDragOver($event, hero)"
+              @dragover.prevent="onDragOver($event, slot)"
               @dragleave="onDragLeave"
-              @drop="onDrop($event, hero)"
+              @drop="onDrop($event, slot)"
             >
-              <div class="hero-position">{{ hero.position + 1 }}</div>
-              <div class="hero-left" @click="showHeroRefineModal(hero)">
-                <div class="hero-avatar">
-                  <img
-                    v-if="getHeroAvatar(hero.heroId)"
-                    :src="getHeroAvatar(hero.heroId)"
-                    :alt="getHeroName(hero.heroId)"
-                  />
-                  <div v-else class="hero-placeholder">
-                    {{ getHeroName(hero.heroId)?.substring(0, 2) || "?" }}
+              <div class="hero-position">{{ slot.position + 1 }}</div>
+              <template v-if="slot.hero">
+                <div class="hero-left" @click="showHeroRefineModal(slot.hero)">
+                  <div class="hero-avatar">
+                    <img
+                      v-if="getHeroAvatar(slot.hero.heroId)"
+                      :src="getHeroAvatar(slot.hero.heroId)"
+                      :alt="getHeroName(slot.hero.heroId)"
+                    />
+                    <div v-else class="hero-placeholder">
+                      {{ getHeroName(slot.hero.heroId)?.substring(0, 2) || "?" }}
+                    </div>
+                  </div>
+                  <div class="hero-avatar-info">
+                    <div class="hero-name-small-inline">
+                      {{ getHeroName(slot.hero.heroId) || `武将${slot.hero.heroId}` }}
+                    </div>
+                    <div class="hero-level-small-inline" v-if="slot.hero.level">
+                      Lv.{{ slot.hero.level }}
+                    </div>
                   </div>
                 </div>
-                <div class="hero-avatar-info">
-                  <div class="hero-name-small-inline">
-                    {{ getHeroName(hero.heroId) || `武将${hero.heroId}` }}
-                  </div>
-                  <div class="hero-level-small-inline" v-if="hero.level">
-                    Lv.{{ hero.level }}
-                  </div>
-                </div>
-              </div>
-              <div class="hero-info" @click="showHeroRefineModal(hero)">
-                <div class="hero-fish" v-if="getFishInfo(hero.artifactId)">
-                  {{ getFishInfo(hero.artifactId).name }}
-                  <span
-                    v-if="getPearlSkillNameByArtifactId(hero.artifactId)"
-                    class="hero-fish-skill-inline"
-                  >
-                    {{ getPearlSkillNameByArtifactId(hero.artifactId) }}
-                  </span>
-                  <span
-                    v-if="getSlotColorsByArtifactId(hero.artifactId)"
-                    class="hero-fish-slots-inline"
-                  >
+                <div class="hero-info" @click="showHeroRefineModal(slot.hero)">
+                  <div class="hero-fish" v-if="getFishInfo(slot.hero.artifactId)">
+                    {{ getFishInfo(slot.hero.artifactId).name }}
                     <span
-                      v-for="(slotColor, idx) in getSlotColorsByArtifactId(
-                        hero.artifactId,
-                      )"
-                      :key="idx"
-                      class="slot-dot-small"
-                      :style="{ backgroundColor: slotColor }"
-                    ></span>
-                  </span>
-                </div>
-                <div class="hero-stats" v-if="hero.power">
-                  <div class="stat-row">
-                    <span class="stat-power"
-                      >战力{{ formatPower(hero.power) }}</span
+                      v-if="getPearlSkillNameByArtifactId(slot.hero.artifactId)"
+                      class="hero-fish-skill-inline"
                     >
-                    <span class="stat-speed" v-if="hero.speed"
-                      >速度{{ hero.speed }}</span
+                      {{ getPearlSkillNameByArtifactId(slot.hero.artifactId) }}
+                    </span>
+                    <span
+                      v-if="getSlotColorsByArtifactId(slot.hero.artifactId)"
+                      class="hero-fish-slots-inline"
                     >
+                      <span
+                        v-for="(slotColor, idx) in getSlotColorsByArtifactId(
+                          slot.hero.artifactId,
+                        )"
+                        :key="idx"
+                        class="slot-dot-small"
+                        :style="{ backgroundColor: slotColor }"
+                      ></span>
+                    </span>
                   </div>
-                  <div class="stat-row">
-                    <span class="stat-attack" v-if="hero.attack"
-                      >攻击{{ formatPower(hero.attack) }}</span
-                    >
-                    <span class="stat-hp" v-if="hero.hp"
-                      >血量{{ formatPower(hero.hp) }}</span
-                    >
+                  <div class="hero-stats" v-if="slot.hero.power">
+                    <div class="stat-row">
+                      <span class="stat-power"
+                        >战力{{ formatPower(slot.hero.power) }}</span
+                      >
+                      <span class="stat-speed" v-if="slot.hero.speed"
+                        >速度{{ slot.hero.speed }}</span
+                      >
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-attack" v-if="slot.hero.attack"
+                        >攻击{{ formatPower(slot.hero.attack) }}</span
+                      >
+                      <span class="stat-hp" v-if="slot.hero.hp"
+                        >血量{{ formatPower(slot.hero.hp) }}</span
+                      >
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="hero-actions">
-                <n-button
-                  class="exchange-btn"
-                  size="tiny"
-                  type="warning"
-                  @click.stop="openExchangeModal(hero)"
-                >
-                  更换
-                </n-button>
-                <n-button
-                  class="remove-btn"
-                  size="tiny"
-                  type="error"
-                  @click.stop="removeHero(hero)"
-                >
-                  下阵
-                </n-button>
+                <div class="hero-actions">
+                  <n-button
+                    class="exchange-btn"
+                    size="tiny"
+                    type="warning"
+                    @click.stop="openExchangeModal(slot.hero)"
+                  >
+                    更换
+                  </n-button>
+                  <n-button
+                    class="remove-btn"
+                    size="tiny"
+                    type="error"
+                    @click.stop="removeHero(slot.hero)"
+                  >
+                    下阵
+                  </n-button>
+                </div>
+              </template>
+              <div
+                v-else
+                class="empty-slot-inner"
+                @click="openAddHeroModal(slot.position)"
+              >
+                <span class="empty-plus">＋</span>
+                <span class="empty-text">空位 · 点此上阵</span>
               </div>
             </div>
           </div>
@@ -590,13 +601,17 @@ const dialog = useDialog();
 const loading = ref(false);
 const switchingTeamId = ref(null);
 const currentTeamId = ref(1);
-const availableTeams = ref([1, 2, 3, 4, 5, 6]);
+const availableTeams = ref([1]);
 const currentTeamInfo = ref(null);
 const presetTeamData = ref(null);
 const savedLineups = ref([]);
 const allHeroesData = ref({});
 const roleHeroesData = ref({});
 const editingTeamHeroes = ref({});
+/** 是否已把当前阵容拷贝进 editingTeamHeroes（全部下阵后不能再回退成 currentTeamHeroes） */
+const editingSeeded = ref(false);
+/** 点空位「上阵」时指定落位；从工具栏按钮打开则为 null（找第一个空位） */
+const addTargetSlot = ref(null);
 const artifactBooks = ref({});
 const pearlMap = ref({});
 let lastRefreshTime = 0;
@@ -929,7 +944,42 @@ const filteredHeroList = computed(() => {
   return list;
 });
 
+/**
+ * 角色真实出战阵容：role_getroleinfo.heroes 里 battleTeamSlot >= 0 的英雄（站位 0~4，-1 未上阵）。
+ * presetTeamInfo 只是玩家保存过的预设，可能过期（如只剩 1 个英雄），
+ * 直接拿它当「当前阵容」会和游戏里实际出战对不上。
+ */
+const battleTeamHeroes = computed(() => {
+  const entries = Object.entries(roleHeroesData.value || {});
+  return entries
+    .map(([key, hero]) => ({ key, hero }))
+    .filter(({ hero }) => {
+      const slot = Number(hero?.battleTeamSlot);
+      return Number.isFinite(slot) && slot >= 0;
+    })
+    .map(({ key, hero }) => {
+      const heroId = hero?.heroId ?? hero?.id ?? key;
+      const heroData = roleHeroesData.value[String(heroId)];
+      return {
+        position: Number(hero.battleTeamSlot),
+        heroId,
+        level: hero?.level || null,
+        artifactId: hero?.artifactId || null,
+        attachmentUid: hero?.attachmentUid || null,
+        power: heroData?.power || null,
+        attack: heroData?.attack || null,
+        hp: heroData?.hp || null,
+        speed: heroData?.speed || null,
+      };
+    })
+    .filter((hero) => hero.heroId)
+    .sort((a, b) => a.position - b.position);
+});
+
 const currentTeamHeroes = computed(() => {
+  // 1) 优先真实出战（battleTeamSlot >= 0，站位 0~4；-1 未上阵）
+  if (battleTeamHeroes.value.length) return battleTeamHeroes.value;
+  // 2) 拿不到 role 信息时才退回预设阵容
   if (!currentTeamInfo.value) return [];
   const teamInfo = currentTeamInfo.value;
   return Object.entries(teamInfo)
@@ -952,7 +1002,7 @@ const currentTeamHeroes = computed(() => {
 });
 
 const editingHeroes = computed(() => {
-  if (Object.keys(editingTeamHeroes.value).length > 0) {
+  if (editingSeeded.value) {
     return Object.entries(editingTeamHeroes.value)
       .sort((a, b) => Number(a[0]) - Number(b[0]))
       .map(([pos, hero]) => {
@@ -974,13 +1024,44 @@ const editingHeroes = computed(() => {
   return currentTeamHeroes.value;
 });
 
+const HERO_SLOT_COUNT = 5;
+
 const getFirstEmptySlot = () => {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < HERO_SLOT_COUNT; i++) {
     const hero = editingHeroes.value.find((h) => h.position === i);
     if (!hero) return i;
   }
   return 0;
 };
+
+/**
+ * 首次编辑前把当前阵容拷贝进 editingTeamHeroes。
+ * 用标记位而不是「对象是否为空」判断 —— 否则把 5 人全下阵后又会被当成未编辑，
+ * 从 currentTeamHeroes 复活回满员。
+ */
+const ensureEditingSeeded = () => {
+  if (editingSeeded.value) return;
+  editingSeeded.value = true;
+  currentTeamHeroes.value.forEach((h) => {
+    editingTeamHeroes.value[h.position] = {
+      heroId: h.heroId,
+      level: h.level || null,
+      artifactId: h.artifactId || null,
+      attachmentUid: h.attachmentUid || null,
+    };
+  });
+};
+
+/**
+ * 固定 5 个槽位（0~4）：下阵/空位也占一个格子（hero 为 null），
+ * 不因少人就挤没了 —— 站位与游戏里一致。
+ */
+const editingSlots = computed(() =>
+  Array.from({ length: HERO_SLOT_COUNT }, (_, position) => ({
+    position,
+    hero: editingHeroes.value.find((h) => h.position === position) || null,
+  })),
+);
 
 const getLineupsByTeamId = (teamId) => {
   return savedLineups.value.filter((lineup) => lineup.teamId === teamId);
@@ -1115,11 +1196,12 @@ const openExchangeModal = (hero) => {
   exchangeModalVisible.value = true;
 };
 
-const openAddHeroModal = () => {
+const openAddHeroModal = (slot = null) => {
   if (editingHeroes.value.length >= 5) {
     message.warning("阵容已满，无法上阵更多英雄");
     return;
   }
+  addTargetSlot.value = Number.isInteger(slot) ? slot : null;
   exchangeMode.value = "add";
   exchangeHero.value = null;
   exchangeTargetHeroId.value = null;
@@ -1139,19 +1221,17 @@ const confirmHeroAction = () => {
     return;
   }
 
-  if (Object.keys(editingTeamHeroes.value).length === 0) {
-    currentTeamHeroes.value.forEach((h) => {
-      editingTeamHeroes.value[h.position] = {
-        heroId: h.heroId,
-        level: h.level || null,
-        artifactId: h.artifactId || null,
-        attachmentUid: h.attachmentUid || null,
-      };
-    });
-  }
+  ensureEditingSeeded();
 
   if (exchangeMode.value === "add") {
-    const slot = getFirstEmptySlot();
+    const preferred = addTargetSlot.value;
+    const slot =
+      Number.isInteger(preferred) &&
+      preferred >= 0 &&
+      preferred < HERO_SLOT_COUNT &&
+      !editingTeamHeroes.value[preferred]
+        ? preferred
+        : getFirstEmptySlot();
     const targetHeroData =
       roleHeroesData.value[String(exchangeTargetHeroId.value)];
     const currentTeamHeroInfo = currentTeamInfo.value?.[slot];
@@ -1188,17 +1268,7 @@ const confirmHeroAction = () => {
 };
 
 const removeHero = (hero) => {
-  if (Object.keys(editingTeamHeroes.value).length === 0) {
-    currentTeamHeroes.value.forEach((h) => {
-      editingTeamHeroes.value[h.position] = {
-        heroId: h.heroId,
-        level: h.level || null,
-        artifactId: h.artifactId || null,
-        attachmentUid: h.attachmentUid || null,
-      };
-    });
-  }
-
+  ensureEditingSeeded();
   delete editingTeamHeroes.value[hero.position];
   message.success(`${getHeroName(hero.heroId)} 已下阵`);
 };
@@ -1214,9 +1284,11 @@ const onDragEnd = () => {
   dragOverPosition.value = null;
 };
 
-const onDragOver = (event, hero) => {
-  if (draggedHeroId.value !== hero.heroId) {
-    dragOverPosition.value = hero.position;
+const onDragOver = (event, slot) => {
+  const pos = Number(slot?.position);
+  if (!Number.isFinite(pos)) return;
+  if (draggedHeroId.value !== slot?.hero?.heroId) {
+    dragOverPosition.value = pos;
   }
 };
 
@@ -1224,44 +1296,130 @@ const onDragLeave = () => {
   dragOverPosition.value = null;
 };
 
-const onDrop = (event, targetHero) => {
+const onDrop = (event, slot) => {
   event.preventDefault();
   dragOverPosition.value = null;
 
-  if (!draggedHeroId.value || draggedHeroId.value === targetHero.heroId) {
-    return;
-  }
+  const targetPos = Number(slot?.position);
+  if (!draggedHeroId.value || !Number.isFinite(targetPos)) return;
+  if (slot?.hero?.heroId === draggedHeroId.value) return;
 
   const draggedHero = editingHeroes.value.find(
     (h) => h.heroId === draggedHeroId.value,
   );
   if (!draggedHero) return;
 
-  if (Object.keys(editingTeamHeroes.value).length === 0) {
-    currentTeamHeroes.value.forEach((h) => {
-      editingTeamHeroes.value[h.position] = {
-        heroId: h.heroId,
-        level: h.level || null,
-        artifactId: h.artifactId || null,
-        attachmentUid: h.attachmentUid || null,
-      };
-    });
-  }
+  ensureEditingSeeded();
 
   const draggedPos = draggedHero.position;
-  const targetPos = targetHero.position;
-
   const draggedHeroData = editingTeamHeroes.value[draggedPos];
   const targetHeroData = editingTeamHeroes.value[targetPos];
 
-  editingTeamHeroes.value[draggedPos] = targetHeroData;
-  editingTeamHeroes.value[targetPos] = draggedHeroData;
-
-  message.success(
-    `已将 ${getHeroName(draggedHero.heroId)} 与 ${getHeroName(targetHero.heroId)} 交换位置`,
-  );
+  if (targetHeroData) {
+    editingTeamHeroes.value[draggedPos] = targetHeroData;
+    editingTeamHeroes.value[targetPos] = draggedHeroData;
+    message.success(
+      `已将 ${getHeroName(draggedHero.heroId)} 与 ${getHeroName(targetHeroData.heroId)} 交换位置`,
+    );
+  } else {
+    // 拖到空位：直接挪过去，原位置留空
+    delete editingTeamHeroes.value[draggedPos];
+    editingTeamHeroes.value[targetPos] = draggedHeroData;
+    message.success(
+      `已将 ${getHeroName(draggedHero.heroId)} 移动到位置 ${targetPos + 1}`,
+    );
+  }
 
   draggedHeroId.value = null;
+};
+
+/**
+ * 解析 presetteam_getinfo 回执，规整成 { useTeamId, teams }。
+ *
+ * 兼容真机上见到的几种形态（VIP0 只有一套阵容时最容易踩）：
+ *  1. 标准：{ presetTeamInfo: { useTeamId: 1, presetTeamInfo: { "1": { teamInfo, weapon }, ... } } }
+ *  2. 单阵容：第二层没有数字 key，本身就是那套阵容的数据（heroId 映射或 { teamInfo }）
+ *  3. useTeamId 可能是 0 —— 不能用 `|| 1` 吞掉，否则会去读不存在的「阵容1」
+ * @param {any} response presetteam_getinfo 回执
+ * @returns {{useTeamId: number, teams: Record<string, {teamInfo: Record<string, any>, weapon: any}>}}
+ *   规整后的当前阵容 id 与各槽位数据
+ */
+const parsePresetTeams = (response) => {
+  const root = response?.presetTeamInfo ?? response ?? {};
+  const findUseTeamId = (obj) => {
+    if (!obj || typeof obj !== "object") return null;
+    if (typeof obj.useTeamId === "number") return obj.useTeamId;
+    for (const key of Object.keys(obj)) {
+      const found = findUseTeamId(obj[key]);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  const rawUseTeamId = findUseTeamId(root);
+  const useTeamId = rawUseTeamId === null ? 1 : Number(rawUseTeamId);
+
+  const dict =
+    root.presetTeamInfo && typeof root.presetTeamInfo === "object"
+      ? root.presetTeamInfo
+      : root;
+
+  /** 节点是否像一套阵容（值里带 heroId / id 的映射） */
+  const looksLikeTeam = (node) =>
+    !!node &&
+    typeof node === "object" &&
+    Object.values(node).some(
+      (v) => v && typeof v === "object" && ("heroId" in v || "id" in v),
+    );
+
+  /** 把单个槽位节点规整成 { teamInfo, weapon } */
+  const normalizeNode = (node) => {
+    if (!node || typeof node !== "object") {
+      return { teamInfo: {}, weapon: null };
+    }
+    if (node.teamInfo && typeof node.teamInfo === "object") {
+      return { teamInfo: node.teamInfo, weapon: node.weapon || null };
+    }
+    if (Array.isArray(node.heroes)) {
+      const teamInfo = {};
+      node.heroes.forEach((hero, index) => {
+        teamInfo[String(index + 1)] = hero;
+      });
+      return { teamInfo, weapon: node.weapon || null };
+    }
+    if (looksLikeTeam(node)) return { teamInfo: node, weapon: null };
+    return { teamInfo: {}, weapon: node.weapon || null };
+  };
+
+  const teams = {};
+  for (const key of Object.keys(dict)) {
+    if (!/^\d+$/.test(key)) continue;
+    teams[key] = normalizeNode(dict[key]);
+  }
+  const hasAnyHero = Object.values(teams).some(
+    (t) => Object.keys(t.teamInfo).length > 0,
+  );
+  // 第二层其实不是「槽位号→队伍」，而是「位置→武将」的一层映射（单阵容常见形态）
+  const dictIsHeroMap =
+    !hasAnyHero &&
+    Object.values(dict).some(
+      (v) => v && typeof v === "object" && ("heroId" in v || "id" in v),
+    );
+  if (dictIsHeroMap) {
+    for (const key of Object.keys(teams)) delete teams[key];
+    teams[String(useTeamId)] = { teamInfo: dict, weapon: null };
+  }
+  if (Object.keys(teams).length === 0) {
+    // 单阵容形态：第二层直接就是队伍数据，挂到 useTeamId 上
+    teams[String(useTeamId)] = normalizeNode(dict);
+  }
+  return { useTeamId, teams };
+};
+
+/** 当前生效的阵容 id：优先 useTeamId，不在 teams 里就退回第一个可用槽位 */
+const resolveCurrentTeamId = (parsed) => {
+  const keys = Object.keys(parsed.teams);
+  if (parsed.teams[String(parsed.useTeamId)]) return parsed.useTeamId;
+  return keys.length ? Number(keys[0]) : parsed.useTeamId;
 };
 
 const loadSavedLineups = () => {
@@ -1321,21 +1479,19 @@ const refreshTeamInfo = async () => {
       {},
     );
 
-    const teamsFromGame =
-      presetTeamResult?.presetTeamInfo?.presetTeamInfo || {};
-    const gameTeamIds = Object.keys(teamsFromGame)
-      .filter((k) => /^\d+$/.test(k))
+    const firstParsed = parsePresetTeams(presetTeamResult);
+    const availableTeamIds = Object.keys(firstParsed.teams)
       .map(Number)
       .sort((a, b) => a - b);
-    const availableTeamIds = gameTeamIds.length
-      ? gameTeamIds
-      : [1, 2, 3, 4, 5, 6];
+    if (!availableTeamIds.length) availableTeamIds.push(firstParsed.useTeamId);
 
-    let targetTeamId = presetTeamResult?.presetTeamInfo?.useTeamId || 1;
-    if (!availableTeamIds.includes(targetTeamId)) {
-      targetTeamId = availableTeamIds[0];
-    }
+    const targetTeamId = availableTeamIds.includes(firstParsed.useTeamId)
+      ? firstParsed.useTeamId
+      : availableTeamIds[0];
 
+    // 服务端不允许保存与当前相同的阵容（200020），所以用「先切别的再切回」来
+    // 强制刷新当前阵容。只有多槽位时才这么做；VIP0 单阵容（长度 1）直接跳过，
+    // 否则会去切一个不存在的槽位，导致游戏里的当前阵容和这里读到的对不上。
     const currentIndex = availableTeamIds.indexOf(targetTeamId);
     const otherTeamId =
       availableTeamIds[currentIndex === 0 ? 1 : currentIndex - 1] ||
@@ -1386,15 +1542,17 @@ const refreshTeamInfo = async () => {
     }
 
     if (presetTeamData.value) {
-      const updatedTeamsFromGame = presetTeamData.value.presetTeamInfo || {};
-      currentTeamId.value = presetTeamData.value.useTeamId || 1;
-      availableTeams.value = availableTeamIds;
+      const parsed = parsePresetTeams(presetTeamResult);
+      const teamIds = Object.keys(parsed.teams)
+        .map(Number)
+        .sort((a, b) => a - b);
+      currentTeamId.value = resolveCurrentTeamId(parsed);
+      availableTeams.value = teamIds.length ? teamIds : [currentTeamId.value];
 
-      const currentTeam =
-        updatedTeamsFromGame[currentTeamId.value] ||
-        updatedTeamsFromGame[String(currentTeamId.value)];
+      const currentTeam = parsed.teams[String(currentTeamId.value)];
       currentTeamInfo.value = currentTeam?.teamInfo || {};
       editingTeamHeroes.value = {};
+      editingSeeded.value = false;
     }
 
     message.success("数据已刷新");
@@ -1447,13 +1605,8 @@ const saveCurrentLineup = async () => {
     );
     await delay(COMMAND_DELAY);
 
-    const presetInfo =
-      presetTeamResult?.presetTeamInfo?.presetTeamInfo ||
-      presetTeamResult?.presetTeamInfo ||
-      {};
-    const teamData =
-      presetInfo[currentTeamId.value] ||
-      presetInfo[String(currentTeamId.value)];
+    const parsedTeams = parsePresetTeams(presetTeamResult);
+    const teamData = parsedTeams.teams[String(currentTeamId.value)];
     const weaponId = teamData?.weapon?.weaponId || null;
     const teamInfo = teamData?.teamInfo || {};
 
@@ -1742,12 +1895,10 @@ const applyLineup = async (lineup) => {
       roleInfo?.role?.artifactBooks || roleInfo?.artifactBooks || {};
     roleHeroesData.value = heroes;
     const targetTeamId = teamId || currentTeamId.value;
-    const team =
-      presetTeam?.presetTeamInfo?.presetTeamInfo?.[targetTeamId] ||
-      presetTeam?.presetTeamInfo?.presetTeamInfo?.[String(targetTeamId)];
+    const targetTeam = parsePresetTeams(presetTeam).teams[String(targetTeamId)];
     return {
       heroes,
-      teamInfo: team?.teamInfo || {},
+      teamInfo: targetTeam?.teamInfo || {},
       pearlMap: pearlMapData,
       artifactBooks: artifactBooksData,
     };
@@ -2111,13 +2262,8 @@ const applyLineup = async (lineup) => {
         "presetteam_getinfo",
         {},
       );
-      const currentPresetInfo =
-        currentPresetTeam?.presetTeamInfo?.presetTeamInfo ||
-        currentPresetTeam?.presetTeamInfo ||
-        {};
-      const currentTeamData =
-        currentPresetInfo[currentTeamId.value] ||
-        currentPresetInfo[String(currentTeamId.value)];
+      const currentPresetInfo = parsePresetTeams(currentPresetTeam);
+      const currentTeamData = currentPresetInfo.teams[String(currentTeamId.value)];
       const currentWeaponId = currentTeamData?.weapon?.weaponId || null;
 
       if (currentWeaponId !== lineup.weaponId) {
@@ -2513,6 +2659,39 @@ onMounted(() => {
     border-color: var(--primary-color);
     background: var(--primary-color-light);
   }
+}
+
+/* 固定 5 个槽位：空位（已下阵/未上阵）也保留占位 */
+.hero-item.slot-empty {
+  cursor: pointer;
+  border: 2px dashed rgba(140, 220, 255, 0.22);
+  background: transparent;
+  box-shadow: none;
+
+  &:hover {
+    border-color: var(--primary-color);
+    background: var(--primary-color-light);
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+.empty-slot-inner {
+  flex: 1;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+.empty-plus {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--primary-color);
 }
 
 .hero-actions {

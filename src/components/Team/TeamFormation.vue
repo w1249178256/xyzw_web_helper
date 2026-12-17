@@ -177,35 +177,74 @@ function normalizePresetTeam(raw: any) {
       teams[id] = { teamInfo: {} };
     }
   }
-  return { useTeamId: Number(useTeamId) || 1, teams };
+  const useTeamNum = Number(useTeamId);
+  return {
+    useTeamId: Number.isFinite(useTeamNum) ? useTeamNum : 1,
+    teams,
+  };
 }
 
 const presetTeam = computed(() => normalizePresetTeam(presetTeamRaw.value));
 
+/**
+ * 角色真实出战信息：role_getroleinfo.heroes。
+ * 预设阵容（presetTeamInfo）只是玩家手动保存的预设，可能过期（例如只剩 1 个英雄），
+ * 实际当前出战要看这里 battleTeamSlot >= 0 的英雄（站位 0~4；-1 表示未上阵）。
+ */
+const roleHeroes = ref<Record<string, any>>({});
+
+/** 把 heroId/level/position 组装成模板要的展示结构 */
+const toHeroView = (hid: any, level: any, position: number) => {
+  const meta = HERO_DICT[Number(hid)];
+  const avatarPath = meta?.avatar;
+  return {
+    id: Number(hid),
+    name: meta?.name ?? `英雄${hid}`,
+    type: meta?.type ?? "",
+    position,
+    level: level ?? 1,
+    avatar: avatarPath
+      ? import.meta.env.BASE_URL + avatarPath.replace(/^\//, "")
+      : undefined,
+  };
+};
+
 const currentTeamHeroes = computed(() => {
-  const team = (presetTeam.value.teams as any)[currentTeam.value]?.teamInfo;
-  console.log("🚀 ~ team:", team);
-  if (!team) return [] as any[];
   const heroes: any[] = [];
+
+  // 1) 优先用真实出战阵容（battleTeamSlot 0~4，-1 未上阵）
+  const activeHeroes = Object.entries(roleHeroes.value || {})
+    .map(([key, hero]: [string, any]) => ({ key, hero }))
+    .filter(({ hero }) => {
+      const slot = Number(hero?.battleTeamSlot);
+      return Number.isFinite(slot) && slot >= 0;
+    })
+    .sort(
+      (a: any, b: any) =>
+        Number(a.hero?.battleTeamSlot) - Number(b.hero?.battleTeamSlot),
+    );
+  if (activeHeroes.length) {
+    for (const { key, hero } of activeHeroes as any[]) {
+      heroes.push(
+        toHeroView(
+          hero?.heroId ?? hero?.id ?? key,
+          hero?.level,
+          Number(hero.battleTeamSlot),
+        ),
+      );
+    }
+    return heroes.filter((h) => h.id);
+  }
+
+  // 2) 拿不到 role 信息时才退回预设阵容的当前槽位
+  const team = (presetTeam.value.teams as any)[currentTeam.value]?.teamInfo;
+  if (!team) return [] as any[];
   for (const [pos, hero] of Object.entries(team)) {
     const hid = (hero as any)?.heroId ?? (hero as any)?.id;
     if (!hid) continue;
-    const meta = HERO_DICT[Number(hid)];
-    const avatarPath = meta?.avatar;
-    const fullAvatarPath = avatarPath
-      ? import.meta.env.BASE_URL + avatarPath.replace(/^\//, "")
-      : undefined;
-    heroes.push({
-      id: Number(hid),
-      name: meta?.name ?? `英雄${hid}`,
-      type: meta?.type ?? "",
-      position: Number(pos),
-      level: (hero as any)?.level ?? 1,
-      avatar: fullAvatarPath,
-    });
+    heroes.push(toHeroView(hid, (hero as any)?.level, Number(pos)));
   }
   heroes.sort((a, b) => a.position - b.position);
-  console.log("🚀 ~ heroes:", heroes);
   return heroes;
 });
 
@@ -230,6 +269,22 @@ const executeGameCommand = async (
   }
 };
 
+/** 拉取当前角色英雄（含真实出战站位 battleTeamSlot） */
+const fetchRoleHeroes = async (tokenId: string | number) => {
+  try {
+    const res: any = await tokenStore.sendMessageWithPromise(
+      String(tokenId),
+      "role_getroleinfo",
+      {},
+      12000,
+    );
+    const role = res?.role ?? res;
+    roleHeroes.value = role?.heroes || {};
+  } catch (e) {
+    console.error("获取角色英雄信息失败:", e);
+  }
+};
+
 const getTeamInfoWithCache = async (force = false) => {
   if (!tokenStore.selectedToken) {
     message.warning("请先选择Token");
@@ -238,7 +293,12 @@ const getTeamInfoWithCache = async (force = false) => {
   const tokenId = tokenStore.selectedToken.id;
   if (!force) {
     const cached = (tokenStore.gameData as any)?.presetTeam?.presetTeamInfo;
-    if (cached) return cached;
+    if (cached) {
+      if (!Object.keys(roleHeroes.value).length) {
+        await fetchRoleHeroes(tokenId);
+      }
+      return cached;
+    }
   }
   loading.value = true;
   try {
@@ -251,6 +311,8 @@ const getTeamInfoWithCache = async (force = false) => {
     tokenStore.$patch((state: any) => {
       state.gameData = { ...(state.gameData ?? {}), presetTeam: result };
     });
+    // 真实出战阵容跟着一起刷新
+    await fetchRoleHeroes(tokenId);
     return result?.presetTeamInfo ?? null;
   } catch (e) {
     console.error("获取阵容信息失败:", e);
@@ -265,10 +327,13 @@ const updateAvailableTeams = () => {
     .map(Number)
     .filter((n) => !Number.isNaN(n))
     .sort((a, b) => a - b);
-  availableTeams.value = ids.length ? ids : [1, 2, 3, 4];
+  availableTeams.value = ids.length
+    ? ids
+    : [presetTeam.value.useTeamId || 1];
 };
 const updateCurrentTeam = () => {
-  currentTeam.value = (presetTeam.value as any).useTeamId || 1;
+  const useId = Number((presetTeam.value as any).useTeamId);
+  currentTeam.value = Number.isFinite(useId) ? useId : 1;
 };
 
 const selectTeam = async (teamId: number) => {

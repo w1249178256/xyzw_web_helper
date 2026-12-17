@@ -79,6 +79,7 @@ export function createTasksCampChallenge(deps) {
         } = buildWarBattleTeam(
           presetTeamResult,
           tokenSettings?.arenaFormation || 1,
+          roleInfoResult,
         );
 
         if (Object.keys(battleTeam).length === 0) {
@@ -370,6 +371,7 @@ export function createTasksCampChallenge(deps) {
           } = buildWarBattleTeam(
             presetTeamResult,
             tokenSettings?.arenaFormation || 1,
+            roleInfoResult,
           );
 
           if (Object.keys(battleTeam).length === 0) {

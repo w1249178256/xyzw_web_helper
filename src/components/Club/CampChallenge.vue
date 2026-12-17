@@ -4023,6 +4023,7 @@ const buildWarTeamSetParams = async (tokenId: string) => {
   const { battleTeam, usedFormation } = buildWarBattleTeam(
     presetRes,
     arenaFormation,
+    roleRes,
   );
   if (!Object.keys(battleTeam).length) {
     throw new Error("没有可用的预置阵容，请先在游戏里配好上阵阵容");

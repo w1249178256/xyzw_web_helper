@@ -169,19 +169,44 @@ export function warSlotScore({ dan, slot, privilege } = {}) {
  * 之前营地挑战固定用 arenaFormation，跟当前上阵阵容不一致时会出现
  * 「游戏里手动能打赢、助手打输」——本质是打的时候换了套弱阵容。
  *
+ * **但预设阵容可能过期**（实测 VIP0 账号 presetTeamInfo 里只剩 2 个英雄，且
+ * 与游戏当前出战 5 人完全不符）→ 所以优先读 `role_getroleinfo.role.heroes`
+ * 里 `battleTeamSlot >= 0` 的英雄（站位 0~4，`-1` 未上阵），拿不到才回退预设。
+ *
  * @param {any} presetRes presetteam_getinfo 的响应
  * @param {number|string} [preferredFormation] 备用阵容序号
+ * @param {any} [roleRes] role_getroleinfo 的响应（可选；传了优先用真实出战）
  * @returns {{battleTeam: Record<string, number>, usedFormation: number}}
  *   battleTeam 为 站位→武将 id（空对象表示没取到）
  */
-export function buildWarBattleTeam(presetRes, preferredFormation) {
+export function buildWarBattleTeam(presetRes, preferredFormation, roleRes) {
   const presetRoot = presetRes?.presetTeamInfo || {};
   const root = presetRoot?.presetTeamInfo || presetRoot;
 
   const candidates = [];
   const useTeamId = Number(presetRoot?.useTeamId ?? root?.useTeamId ?? 0);
-  if (useTeamId > 0) candidates.push(useTeamId);
   const preferred = Number(preferredFormation);
+  const fallbackFormation =
+    useTeamId > 0 ? useTeamId : preferred > 0 ? preferred : 1;
+
+  // 1) 真实出战阵容（role.heroes 里 battleTeamSlot 0~4；-1 未上阵）
+  const role = roleRes?.role || roleRes;
+  const roleHeroes = role?.heroes;
+  if (roleHeroes && typeof roleHeroes === "object") {
+    const battleTeam = {};
+    for (const [key, hero] of Object.entries(roleHeroes)) {
+      const slot = Number(hero?.battleTeamSlot);
+      if (!Number.isFinite(slot) || slot < 0) continue;
+      const hid = hero?.heroId ?? hero?.id ?? key;
+      if (hid) battleTeam[slot] = Number(hid);
+    }
+    if (Object.keys(battleTeam).length) {
+      return { battleTeam, usedFormation: fallbackFormation };
+    }
+  }
+
+  // 2) 回退：预设阵容（useTeamId → preferredFormation → 1~5）
+  if (useTeamId > 0) candidates.push(useTeamId);
   if (preferred > 0 && !candidates.includes(preferred)) candidates.push(preferred);
   for (const id of [1, 2, 3, 4, 5]) {
     if (!candidates.includes(id)) candidates.push(id);
