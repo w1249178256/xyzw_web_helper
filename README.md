@@ -181,6 +181,19 @@ node desktop/build.mjs all   # 两个平台（在 macOS 上执行）
 时需下载 Wine 等辅助工具。默认未签名，系统可能显示安全提示。
 详细说明及测试命令见 [桌面打包说明](desktop/README.md)。
 
+### Docker 部署
+
+在仓库根目录运行 `docker compose up -d --build` 即可启动前端。默认访问地址为 `http://127.0.0.1:8080`，可用 `WEB_PORT` 调整端口。容器内的 Nginx 提供页面和登录代理。
+
+如需启用任务后端，请将 `.env.docker.example` 复制为 `.env.docker`，填写 Supabase 地址、密钥和自定义的 API 密钥，再运行以下命令。后端仅在容器网络监听，`/api/` 和 `/api/v1/` 下的任务接口需要客户端提供密钥。
+
+```bash
+docker compose --env-file .env.docker --profile backend up -d --build
+docker compose --env-file .env.docker --profile backend down
+```
+
+`docker/publish.yml.example` 是可选的 GitHub Actions 模板。维护者将其复制到 `.github/workflows/publish.yml` 并提交后即可手动构建验证。在 `main` 上勾选 `publish` 才会发布到当前仓库的 GHCR，前端和后端的标签分别为 `latest-web` 与 `latest-api`，也支持用同一提交的 SHA 标识两个版本。
+
 ### 部署代理服务 (Cloudflare Pages)
 
 本项目推荐使用 Cloudflare Pages 进行部署，内置了对 API 代理的支持。

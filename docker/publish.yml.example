@@ -1,0 +1,54 @@
+name: Build and publish Docker images
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        description: Publish both images to this repository's GHCR namespace
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build web and API
+        run: |
+          docker compose --profile backend build
+          docker run --rm xyzw-web-helper-web:latest nginx -t
+          docker run --rm xyzw-web-helper-api:latest node --check server.js
+      - name: Verify static routes and API configuration
+        run: |
+          docker run -d --name xyzw-web -p 127.0.0.1:18080:80 xyzw-web-helper-web:latest
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:18080/ -o /tmp/spa.html
+          curl -fsS http://127.0.0.1:18080/game | cmp /tmp/spa.html -
+          curl -fsS http://127.0.0.1:18080/game/index.html -o /tmp/game.html
+          ! cmp -s /tmp/spa.html /tmp/game.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/_worker.js)" = 404
+          if docker run --rm xyzw-web-helper-api:latest > /tmp/api-start.log 2>&1; then exit 1; fi
+          grep -q 'missing SUPABASE_URL' /tmp/api-start.log
+      - name: Login to GHCR
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish both images
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in web api; do
+            docker tag "xyzw-web-helper-$service:latest" "$repository:$GITHUB_SHA-$service"
+            docker push "$repository:$GITHUB_SHA-$service"
+          done
+          for service in web api; do
+            docker tag "xyzw-web-helper-$service:latest" "$repository:latest-$service"
+            docker push "$repository:latest-$service"
+          done

@@ -1,0 +1,10 @@
+FROM node:24-alpine
+WORKDIR /app
+COPY render-backend/package.json ./
+RUN npm install --omit=dev --no-audit --no-fund
+COPY render-backend/server.js ./
+COPY render-backend/lib/*.js ./lib/
+ENV NODE_ENV=production
+USER node
+EXPOSE 3000
+CMD ["sh", "-ec", ": \"${SUPABASE_URL:?missing SUPABASE_URL}\" \"${SUPABASE_KEY:?missing SUPABASE_KEY}\" \"${API_KEY:?missing API_KEY}\"; exec node server.js"]
