@@ -240,6 +240,14 @@
           <span>在线游戏（自建）</span>
         </router-link>
         <router-link
+          to="/admin/game-debug"
+          class="drawer-item"
+          @click="isMobileMenuOpen = false"
+        >
+          <n-icon><GameController /></n-icon>
+          <span>功能调试</span>
+        </router-link>
+        <router-link
           to="/admin/message-test"
           class="drawer-item"
           @click="isMobileMenuOpen = false"
@@ -357,6 +365,7 @@ const router = useRouter();
 const moreNavOptions = computed(() => [
   { label: "在线游戏（Cocos）", key: "/admin/game-cocos" },
   { label: "在线游戏（自建）", key: "/admin/game-custom" },
+  { label: "功能调试", key: "/admin/game-debug" },
   { label: "蟠桃战场测试", key: "/admin/payload-test" },
   { label: "备份恢复", key: "/admin/backup" },
   ...(authStore.isAdmin ? [{ label: "用户管理", key: "/admin/users" }] : []),

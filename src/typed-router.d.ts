@@ -24,6 +24,7 @@ declare module 'vue-router/auto-routes' {
     '/Changelog': RouteRecordInfo<'/Changelog', '/Changelog', Record<never, never>, Record<never, never>>,
     '/DailyTasks': RouteRecordInfo<'/DailyTasks', '/DailyTasks', Record<never, never>, Record<never, never>>,
     '/Dashboard': RouteRecordInfo<'/Dashboard', '/Dashboard', Record<never, never>, Record<never, never>>,
+    '/GameDebug': RouteRecordInfo<'/GameDebug', '/GameDebug', Record<never, never>, Record<never, never>>,
     '/GameFeatures': RouteRecordInfo<'/GameFeatures', '/GameFeatures', Record<never, never>, Record<never, never>>,
     '/GameMultiPlayer': RouteRecordInfo<'/GameMultiPlayer', '/GameMultiPlayer', Record<never, never>, Record<never, never>>,
     '/GamePlayer': RouteRecordInfo<'/GamePlayer', '/GamePlayer', Record<never, never>, Record<never, never>>,

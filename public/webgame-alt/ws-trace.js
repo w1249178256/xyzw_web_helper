@@ -57,14 +57,33 @@
     }
   });
 
+  /**
+   * 同时转给父窗口（「功能调试」页实时解码用；其它页面的父窗口收到后忽略即可）。
+   * 只发给同源父窗口，不改变原有 /frontend-log 上报行为。
+   */
+  function notifyParent(dir, b64, ts) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          { source: "xyzw-ws-trace", dir, b64, ts },
+          window.location.origin,
+        );
+      }
+    } catch (e) {
+      /* 父窗口不可达不影响游戏 */
+    }
+  }
+
   function report(dir, b64) {
+    const ts = new Date().toISOString();
+    notifyParent(dir, b64, ts);
     fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         logs: [
           {
-            ts: new Date().toISOString(),
+            ts,
             level: "debug",
             message: `webgame-ws:${dir}`,
             page: PAGE,

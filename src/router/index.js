@@ -200,6 +200,12 @@ const my_routes = [
           label: "在线游戏（自建 · 多开工作台）",
         },
       },
+      {
+        path: "game-debug",
+        name: "GameDebug",
+        meta: { title: "功能调试" },
+        component: () => import("@/views/GameDebug.vue"),
+      },
       // 增加自动路由引用
       ...generatedRoutes,
     ],
