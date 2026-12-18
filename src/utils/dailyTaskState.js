@@ -196,6 +196,34 @@ export async function loadDailyTaskConfig(
   return configsByVersion.get(version);
 }
 
+// 军团月赛在 LegionScheduleConf 中为类型 2，与巅峰赛的赛程无关。
+export function getWarGuessDates(schedule) {
+  return Object.values(schedule ?? {})
+    .filter(
+      (row) =>
+        row?.legionWarType === 2 &&
+        /^\d{4}\/\d{2}\/\d{2}$/.test(row.serverDate),
+    )
+    .map((row) => row.serverDate)
+    .sort();
+}
+
+// 游戏按东八区日期开放助威，20:00 开赛前 5 分钟截止。
+export function getWarGuessWindow(dates, now = Date.now()) {
+  const today = new Date(now + 8 * 3600000)
+    .toISOString()
+    .slice(0, 10)
+    .replaceAll("-", "/");
+  const next = dates.find((date) => date >= today);
+  if (!next) return { open: false, tip: "暂无月赛赛程" };
+  if (next !== today)
+    return { open: false, tip: `月赛助威仅在决赛日 ${next} 19:55 前开放` };
+  const closesAt = Date.parse(`${today.replaceAll("/", "-")}T19:55:00+08:00`);
+  if (now >= closesAt)
+    return { open: false, tip: `月赛助威已截止（${today} 19:55）` };
+  return { open: true, tip: "", closesAt };
+}
+
 /**
  * Validate official task IDs separately from their completion-condition IDs.
  * @param {object} config Official configuration response.
@@ -240,6 +268,7 @@ export function validateDailyTaskConfig(config) {
     tasks,
     dailyRewards,
     weeklyRewards,
+    warGuessDates: getWarGuessDates(config.LegionScheduleConf),
     ...(Number.isFinite(claimSeconds) && claimSeconds > 0
       ? { hangUpClaimInterval: claimSeconds * 1000 }
       : {}),

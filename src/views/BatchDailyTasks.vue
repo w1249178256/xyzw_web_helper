@@ -314,7 +314,7 @@
 
         <!-- Batch Functions -->
         <n-card title="批量功能列表" style="margin-top: 16px">
-          <n-tabs type="line" animated>
+          <n-tabs v-model:value="activeBatchTab" type="line" animated>
             <n-tab-pane name="daily" tab="日常">
               <n-space>
                 <n-button
@@ -2561,7 +2561,12 @@
             <n-button
               type="primary"
               @click="handleWarGuessCheer"
-              :disabled="!selectedWarGuessLegionId || isRunning"
+              :disabled="
+                !selectedWarGuessLegionId ||
+                isRunning ||
+                !isWarGuessActivityOpen
+              "
+              :title="warGuessActivityTip"
             >
               助威
             </n-button>
@@ -3037,7 +3042,6 @@ import { gameTokens, tokenGroups, useTokenStore } from "@/stores/tokenStore";
 import {
   addTaskSaveLog,
   availableTasks,
-  migrateScheduledTasks,
   bossTimesOptions,
   // Constants
   boxTypeOptions,
@@ -3063,6 +3067,7 @@ import {
   getTodayStartSec,
   isTodayAvailable,
   matchesCronExpression,
+  migrateScheduledTasks,
   pickArenaTargetId,
   validateCronExpression,
 } from "@/utils/batch";
@@ -3073,6 +3078,7 @@ import {
   normalizeBlackMarketPurchaseList,
 } from "@/utils/batch/blackMarketConfig";
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
+import { getWarGuessWindow, loadDailyTaskConfig } from "@/utils/dailyTaskState";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
 
 import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
@@ -3198,63 +3204,39 @@ const isWeirdTowerActivityOpen = computed(() => {
   return true;
 });
 
-// 获取本月第四个周日的日期
-const getFourthSundayOfMonth = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-
-  // 当月第一天
-  const firstDay = new Date(year, month, 1);
-  const dayOfWeek = firstDay.getDay(); // 0-6
-
-  // 计算第一个周日的日期 (1号是周日则为1，否则为 1 + 7 - dayOfWeek)
-  let firstSundayDate = 1 + ((7 - dayOfWeek) % 7);
-
-  // 仅针对2026年3月进行特殊处理
-  if (year === 2026 && month === 2 && dayOfWeek === 0) {
-    firstSundayDate = 8;
+// 只在打开月度标签时读取赛程，复用日常任务的 CDN 配置缓存。
+const activeBatchTab = ref("daily");
+const warGuessNow = ref(Date.now());
+const warGuessDates = ref([]);
+const warGuessScheduleStatus = ref("");
+const warGuessDay = computed(() =>
+  Math.floor((warGuessNow.value + 8 * 3600000) / 86400000),
+);
+watch([activeBatchTab, warGuessDay], async ([tab], _, onCleanup) => {
+  if (tab !== "monthly") return;
+  let cancelled = false;
+  onCleanup(() => {
+    cancelled = true;
+  });
+  warGuessDates.value = [];
+  warGuessScheduleStatus.value = "正在读取月赛赛程";
+  try {
+    const config = await loadDailyTaskConfig();
+    if (cancelled) return;
+    warGuessDates.value = config.warGuessDates;
+    warGuessScheduleStatus.value = "";
+  } catch {
+    if (!cancelled)
+      warGuessScheduleStatus.value = "读取赛程失败，请重新打开月度标签重试";
   }
-
-  // 第四个周日 = 第一个周日 + 21天
-  return new Date(year, month, firstSundayDate + 21);
-};
-
-const isWarGuessActivityOpen = computed(() => {
-  const now = new Date();
-
-  // 手动修正：2026年3月1日开放
-  if (
-    now.getFullYear() === 2026 &&
-    now.getMonth() === 2 &&
-    now.getDate() === 1
-  ) {
-    const hour = now.getHours();
-    const minute = now.getMinutes();
-    if (hour < 19 || (hour === 19 && minute <= 55)) return true;
-  }
-
-  const fourthSunday = getFourthSundayOfMonth();
-
-  // 检查是否是今天
-  if (now.getDate() !== fourthSunday.getDate()) return false;
-
-  // 检查时间 00:00 - 19:55
-  const hour = now.getHours();
-  const minute = now.getMinutes();
-  if (hour > 19 || (hour === 19 && minute > 55)) return false;
-
-  return true;
 });
-
-const warGuessActivityTip = computed(() => {
-  if (isWarGuessActivityOpen.value) return "";
-
-  const fourthSunday = getFourthSundayOfMonth();
-  const month = fourthSunday.getMonth() + 1;
-  const date = fourthSunday.getDate();
-  return `月赛助威仅在每月第四个周日 (${month}月${date}日) 00:00-19:55 开放`;
-});
+const warGuessWindow = computed(() =>
+  getWarGuessWindow(warGuessDates.value, warGuessNow.value),
+);
+const isWarGuessActivityOpen = computed(() => warGuessWindow.value.open);
+const warGuessActivityTip = computed(
+  () => warGuessScheduleStatus.value || warGuessWindow.value.tip,
+);
 
 const selectedTokens = ref([]);
 const tokenStatus = ref({}); // { tokenId: 'waiting' | 'running' | 'completed' | 'failed' }
@@ -3354,6 +3336,9 @@ const warGuessRowProps = (row) => {
 };
 
 const openWarGuessModal = () => {
+  warGuessNow.value = Date.now();
+  if (!isWarGuessActivityOpen.value)
+    return message.warning(warGuessActivityTip.value);
   showWarGuessModal.value = true;
   // Reset selection
   selectedWarGuessLegionId.value = null;
@@ -3426,6 +3411,9 @@ const fetchWarGuessRank = async () => {
 };
 
 const handleWarGuessCheer = async () => {
+  warGuessNow.value = Date.now();
+  if (!isWarGuessActivityOpen.value)
+    return message.warning(warGuessActivityTip.value);
   if (!selectedWarGuessLegionId.value) {
     message.warning("请先选择一个俱乐部");
     return;
@@ -3433,7 +3421,11 @@ const handleWarGuessCheer = async () => {
   // Close modal
   showWarGuessModal.value = false;
   // Call the batch function
-  await batchWarGuessCheer(selectedWarGuessLegionId.value, warGuessCoin.value);
+  await batchWarGuessCheer(
+    selectedWarGuessLegionId.value,
+    warGuessCoin.value,
+    warGuessWindow.value.closesAt,
+  );
 };
 
 // ======================
@@ -4332,6 +4324,7 @@ const nextExecutionTimes = ref({});
 // Update countdowns for all tasks
 const updateCountdowns = () => {
   const now = Date.now();
+  warGuessNow.value = now;
 
   scheduledTasks.value.forEach((task) => {
     if (!task.enabled) {

@@ -524,8 +524,9 @@ export function createTasksHangUp(deps) {
    * 月赛助威
    * @param {number} legionId - 俱乐部ID
    * @param {number} guessCoin - 竞猜币数量
+   * @param {number} closesAt - 本场助威截止时间（毫秒）
    */
-  const batchWarGuessCheer = async (legionId, guessCoin) => {
+  const batchWarGuessCheer = async (legionId, guessCoin, closesAt) => {
     if (selectedTokens.value.length === 0) {
       message.warning("请先选择账号");
       return;
@@ -623,6 +624,16 @@ export function createTasksHangUp(deps) {
           return;
         }
 
+        // 排队、连接或查询助威次数期间可能已经截止。
+        if (!Number.isFinite(closesAt) || Date.now() >= closesAt) {
+          tokenStatus.value[tokenId] = "failed";
+          addLog({
+            time: new Date().toLocaleTimeString(),
+            message: `${token.name} 月赛助威已截止，跳过提交`,
+            type: "warning",
+          });
+          return;
+        }
         const result = await tokenStore.sendMessageWithPromise(
           tokenId,
           "warguess_startguess",
