@@ -6,6 +6,25 @@
       </button>
       <strong class="toolbar-title">批量游戏</strong>
       <span class="toolbar-count">{{ frames.length }} 个窗口</span>
+      <template v-if="frames.length > 1">
+        <button
+          type="button"
+          class="toolbar-button"
+          v-if="focusId"
+          @click="changeLayout(gridMode)"
+        >
+          显示全部窗口
+        </button>
+        <button
+          type="button"
+          class="toolbar-button"
+          v-else
+          :aria-pressed="gridMode"
+          @click="changeLayout(!gridMode)"
+        >
+          {{ gridMode ? "横向排列" : "自动排列" }}
+        </button>
+      </template>
       <span
         v-if="skippedSummary"
         class="toolbar-skipped"
@@ -13,7 +32,7 @@
       >
         {{ skippedSummary }}
       </span>
-      <span class="toolbar-warning">
+      <span v-if="!gridMode && !focusId" class="toolbar-warning">
         在窗口标题栏滚动可横向浏览；按住 Ctrl + 滚轮缩放页面，可同时查看更多账号
       </span>
       <NPopover trigger="hover" placement="bottom-end" :width="360">
@@ -46,16 +65,30 @@
       v-if="frames.length"
       ref="gameStrip"
       class="game-strip"
+      :class="{ grid: gridMode && !focusId, focused: !!focusId }"
       @wheel="handleStripWheel"
     >
       <article
         v-for="frame in frames"
         :key="frame.scopeId"
+        v-show="!focusId || focusId === frame.scopeId"
         class="game-panel"
         :style="{ order: frame.order }"
       >
         <header class="game-panel-header">
-          <span class="account-name" :title="frame.name">{{ frame.name }}</span>
+          <button
+            v-if="frames.length > 1"
+            type="button"
+            class="account-name focus-button"
+            :title="frame.name"
+            :aria-label="focusId ? '显示全部窗口' : `聚焦 ${frame.name}`"
+            @click="changeLayout(gridMode, focusId ? '' : frame.scopeId)"
+          >
+            {{ frame.name }} {{ focusId ? "↙" : "↗" }}
+          </button>
+          <span v-else class="account-name" :title="frame.name">{{
+            frame.name
+          }}</span>
           <span
             class="frame-status"
             :class="`is-${frameStates[frame.scopeId]?.status || 'loading'}`"
@@ -63,6 +96,7 @@
             {{ statusLabel(frame.scopeId) }}
           </span>
           <button
+            v-show="!focusId"
             class="move-button move-button-first"
             type="button"
             title="将窗口向左移动"
@@ -73,6 +107,7 @@
             ←
           </button>
           <button
+            v-show="!focusId"
             class="move-button"
             type="button"
             title="将窗口向右移动"
@@ -177,6 +212,16 @@ const FRAME_LOAD_TIMEOUT_MS = 45_000;
 const launch = ref(readLaunchSafely());
 const gameStrip = ref(null);
 const movingFrame = ref(false);
+const gridMode = ref(false);
+const focusId = ref("");
+// Hide other panels in place so layout changes keep their iframe documents alive.
+function changeLayout(grid, scopeId = "") {
+  const strip = gameStrip.value;
+  stopStripScrollAnimation(strip);
+  if (strip) strip.scrollTo(0, 0);
+  gridMode.value = grid;
+  focusId.value = scopeId;
+}
 let stripScrollTarget = 0;
 let stripScrollAnimationId = 0;
 const frameDomOrder = (launch.value?.sessions || []).map(
@@ -325,7 +370,7 @@ function animateStripScroll() {
 
 function handleStripWheel(event) {
   const strip = gameStrip.value;
-  if (!strip || !event.deltaY) return;
+  if (!strip || gridMode.value || focusId.value || !event.deltaY) return;
   if (event.ctrlKey || event.metaKey) {
     stopStripScrollAnimation(strip);
     return;
@@ -401,6 +446,7 @@ function closeFrame(frame) {
       localStorage: window.localStorage,
       sessionStorage: window.sessionStorage,
     });
+    if (focusId.value === frame.scopeId) changeLayout(gridMode.value);
     clearFrameTimeout(frame.scopeId);
     frameElements.delete(frame.scopeId);
     delete frameStates[frame.scopeId];
@@ -560,12 +606,40 @@ onUnmounted(() => {
   box-shadow: 0 10px 28px rgb(0 0 0 / 35%);
 }
 
+.game-strip.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  overflow-y: auto;
+  align-content: start;
+}
+.game-strip.grid .game-panel {
+  width: 100%;
+  max-width: 480px;
+  justify-self: center;
+}
+.game-strip.focused {
+  justify-content: center;
+}
+.game-strip.focused .game-panel {
+  flex-basis: min(100%, calc((100dvh - 116px) * 9 / 16));
+}
+.focus-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.focus-button:hover {
+  color: #93c5fd;
+}
 .game-panel-header {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 36px;
+  white-space: nowrap;
   padding: 4px 8px;
   background: #172033;
 }
@@ -579,6 +653,29 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+.game-panel {
+  container-type: inline-size;
+}
+@container (max-width: 335px) {
+  .game-panel-header {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .frame-status {
+    display: none;
+  }
+}
+@container (max-width: 235px) {
+  .game-panel-header {
+    overflow-x: auto;
+  }
+  .account-name {
+    min-width: 42px;
+  }
+}
+.focused .frame-status {
+  margin-right: auto;
+}
 .frame-status {
   flex: none;
   font-size: 12px;
