@@ -28,14 +28,35 @@ export const bossTimesOptions = [0, 1, 2, 3, 4].map((v) => ({
   value: v,
 }));
 
+const towerCombo = "batchUseAndMergeItems";
+const towerSteps = ["batchClaimFreeEnergy", "batchUseItems", "batchMergeItems"];
+
+// 全选和导入时优先保留组合任务。手动切换时，以刚勾选的选项为准。
+export function normalizeTowerTasks(names, previous = []) {
+  const selected = new Set(names);
+  if (selected.has(towerCombo)) {
+    if (
+      previous.includes(towerCombo) &&
+      towerSteps.some((step) => selected.has(step))
+    ) {
+      selected.delete(towerCombo);
+    } else {
+      for (const step of towerSteps) selected.delete(step);
+    }
+  }
+  return [...selected];
+}
+
 // 旧配置可能同时包含已下线的宝库任务和仍可执行的任务。
 export function migrateScheduledTasks(tasks) {
   if (!Array.isArray(tasks)) return [];
   return tasks
     .filter((task) => Array.isArray(task?.selectedTasks))
     .map((task) => {
-      const selectedTasks = task.selectedTasks.filter(
-        (id) => id !== "batchbaoku13" && id !== "batchbaoku45",
+      const selectedTasks = normalizeTowerTasks(
+        task.selectedTasks.filter(
+          (id) => id !== "batchbaoku13" && id !== "batchbaoku45",
+        ),
       );
       return {
         ...task,
@@ -80,6 +101,7 @@ export const availableTasks = [
   { label: "批量赠送功法残卷", value: "batchLegacyGiftSendEnhanced" },
   { label: "一键使用怪异塔道具", value: "batchUseItems" },
   { label: "一键怪异塔合成", value: "batchMergeItems" },
+  { label: "一键怪异塔领取+使用+合成", value: "batchUseAndMergeItems" },
   { label: "一键领取蟠桃园任务", value: "batchClaimPeachTasks" },
   { label: "一键扫荡灯神", value: "batchGenieSweep" },
   { label: "一键购买梦境商品", value: "batchBuyDreamItems" },

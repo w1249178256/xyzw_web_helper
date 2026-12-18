@@ -525,6 +525,17 @@
                 </n-button>
                 <n-button
                   size="small"
+                  @click="batchUseAndMergeItems"
+                  :disabled="
+                    isRunning ||
+                    selectedTokens.length === 0 ||
+                    !isWeirdTowerActivityOpen
+                  "
+                >
+                  一键怪异塔领取+使用+合成
+                </n-button>
+                <n-button
+                  size="small"
                   @click="batchUseItems"
                   :disabled="
                     isRunning ||
@@ -2031,7 +2042,10 @@
               </n-space>
             </div>
 
-            <n-checkbox-group v-model:value="taskForm.selectedTasks">
+            <n-checkbox-group
+              :value="taskForm.selectedTasks"
+              @update:value="updateSelectedTasks"
+            >
               <n-tabs
                 type="line"
                 animated
@@ -3073,6 +3087,7 @@ import {
   isTodayAvailable,
   matchesCronExpression,
   migrateScheduledTasks,
+  normalizeTowerTasks,
   pickArenaTargetId,
   validateCronExpression,
 } from "@/utils/batch";
@@ -3770,6 +3785,7 @@ const taskGroupDefinitions = [
       "climbWeirdTower",
       "batchUseItems",
       "batchMergeItems",
+      "batchUseAndMergeItems",
       "batchClaimFreeEnergy",
     ],
   },
@@ -4108,9 +4124,14 @@ const deselectAllTokens = () => {
   taskForm.selectedTokens = [];
 };
 
-// Select all tasks
+const updateSelectedTasks = (names) => {
+  taskForm.selectedTasks = normalizeTowerTasks(names, taskForm.selectedTasks);
+};
+
 const selectAllTasks = () => {
-  taskForm.selectedTasks = availableTasks.map((task) => task.value);
+  taskForm.selectedTasks = normalizeTowerTasks(
+    availableTasks.map((task) => task.value),
+  );
 };
 
 // Deselect all tasks
@@ -4679,6 +4700,7 @@ function getScheduledTask(taskName) {
     batchLegacyGiftSendEnhanced,
     batchUseItems,
     batchMergeItems,
+    batchUseAndMergeItems,
     batchClaimPeachTasks,
     batchGenieSweep,
     batchBuyDreamItems,
@@ -4750,7 +4772,7 @@ const verifyTaskDependencies = async (task) => {
 
   // 直接使用所有选中的token，WebSocket连接由具体任务函数内部管理
   // ensureConnection函数会自动处理并行连接和连接池管理
-  const connectedTokens = task.selectedTokens.map((tokenId) => {
+  const connectedTokens = [...new Set(task.selectedTokens)].map((tokenId) => {
     const tokenName =
       tokenStore.gameTokens.find((t) => t.id === tokenId)?.name || tokenId;
     return { id: tokenId, name: tokenName };
@@ -4828,7 +4850,7 @@ const executeScheduledTask = async (task) => {
     selectedTokens.value = [...availableTokens];
 
     // Task types share account connections and run state; account-level concurrency stays inside each task.
-    for (const taskName of task.selectedTasks) {
+    for (const taskName of normalizeTowerTasks(task.selectedTasks)) {
       if (shouldStop.value) break;
 
       if (
@@ -4860,6 +4882,7 @@ const executeScheduledTask = async (task) => {
           "climbWeirdTower",
           "batchUseItems",
           "batchMergeItems",
+          "batchUseAndMergeItems",
           "batchClaimFreeEnergy",
         ].includes(taskName) &&
         !isWeirdTowerActivityOpen.value
@@ -6100,6 +6123,7 @@ const {
   skinChallenge,
   batchUseItems,
   batchMergeItems,
+  batchUseAndMergeItems,
 } = tasksTower;
 
 const tasksItem = createTasksItem(createTaskDeps());

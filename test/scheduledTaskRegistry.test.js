@@ -61,3 +61,30 @@ test("unknown task identifiers cannot evaluate source or resolve inherited prope
   }
   assert.equal(context.executed, undefined);
 });
+
+test("imported schedules run the combined tower task once without replaying its steps", () => {
+  const combined = "batchUseAndMergeItems";
+  const [mixed, single] = migrateScheduledTasks([
+    {
+      selectedTasks: [
+        "climbWeirdTower",
+        "batchUseItems",
+        combined,
+        "batchMergeItems",
+        combined,
+        "batchClaimFreeEnergy",
+        "startBatch",
+      ],
+    },
+    { selectedTasks: ["batchClaimFreeEnergy", "batchMergeItems"] },
+  ]);
+  assert.deepEqual(mixed.selectedTasks, [
+    "climbWeirdTower",
+    combined,
+    "startBatch",
+  ]);
+  assert.deepEqual(single.selectedTasks, [
+    "batchClaimFreeEnergy",
+    "batchMergeItems",
+  ]);
+});
