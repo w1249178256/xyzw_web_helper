@@ -421,3 +421,20 @@ test("ordinary protocol login failures expose server hints", async () => {
   );
   assert.equal(client.closed, true);
 });
+
+test("a stale batch cannot replace or close a newer connection", async () => {
+  const { store, token } = await createStore();
+  const first = await store.createWebSocketConnection(token.id, token.token);
+  first.onConnect();
+  const stale = store.wsConnections.value[token.id];
+  await store.closeWebSocketConnection(token.id, stale);
+  const next = await store.createWebSocketConnection(token.id, token.token);
+  next.onConnect();
+  await store.closeWebSocketConnection(token.id, stale);
+  assert.equal(
+    await store.createWebSocketConnection(token.id, token.token, null, stale),
+    null,
+  );
+  assert.ok(!next.closed);
+  assert.equal(store.getWebSocketStatus(token.id), "connected");
+});

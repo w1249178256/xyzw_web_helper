@@ -497,6 +497,18 @@
                 >
                   逐鹿盐山竞猜
                 </n-button>
+                <n-button
+                  size="small"
+                  :disabled="isRunning || selectedTokens.length === 0"
+                  @click="batchAppointPkRoom"
+                  >预约当前赛事</n-button
+                >
+                <n-button
+                  size="small"
+                  :disabled="isRunning || selectedTokens.length === 0"
+                  @click="batchApexClaimTasks"
+                  >领取赛事奖励</n-button
+                >
               </n-space>
             </n-tab-pane>
             <n-tab-pane name="weirdTower" tab="怪异塔">
@@ -3097,6 +3109,7 @@ import {
   defaultBlackMarketPurchaseList,
   normalizeBlackMarketPurchaseList,
 } from "@/utils/batch/blackMarketConfig";
+import { createEventTasks } from "@/utils/batch/tasksEvents";
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { getWarGuessWindow, loadDailyTaskConfig } from "@/utils/dailyTaskState";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
@@ -6061,6 +6074,7 @@ const createTaskDeps = () => ({
   isRunning,
   shouldStop,
   ensureConnection,
+  waitForConnectionSlot,
   releaseConnectionSlot,
   connectionQueue,
   batchSettings,
@@ -6164,6 +6178,8 @@ const { batchFootballBet } = tasksFootball;
 
 const tasksApex = createTasksApex(createTaskDeps());
 const { batchApexGuess } = tasksApex;
+const { batchAppointPkRoom, batchApexClaimTasks } =
+  createEventTasks(createTaskDeps());
 
 const tasksCampChallenge = createTasksCampChallenge(createTaskDeps());
 const { batchCampChallenge, batchCampChallengePet, batchCampClaimTasks } =
