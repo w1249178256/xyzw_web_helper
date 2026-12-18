@@ -44,6 +44,19 @@ const pickArenaTargetId = (targets) => {
   return targets?.roleId || targets?.id || targets?.targetId;
 };
 
+// 任务 13 的完成状态和今日免费次数独立。只在服务器计数可信时发起挑战。
+const getArenaRemainingFree = (role) => {
+  const key = "area:arena:last";
+  if (!role.statistics || !role.statisticsTime) return 0;
+  const stamp = role.statisticsTime[key];
+  const used = role.statistics[key];
+  if (stamp === undefined && used === undefined) return 3;
+  if (!Number.isFinite(stamp) || stamp < 0) return 0;
+  if (stamp < role.dailyTask.dailyTime) return 3;
+  if (!Number.isInteger(used) || used < 0) return 0;
+  return Math.max(0, 3 - used);
+};
+
 const getTodayBossId = (dailyTime) => {
   const DAY_BOSS_MAP = [9904, 9905, 9901, 9902, 9903, 9904, 9905]; // 周日~周六
   const dayOfWeek = new Date((dailyTime + 8 * 60 * 60) * 1000).getUTCDay();
@@ -519,10 +532,10 @@ export class DailyTaskRunner {
     }
 
     // 2. 竞技场
-    if (!isTaskCompleted(13) && settings.arenaEnable) {
+    const arenaAttempts = getArenaRemainingFree(roleData);
+    if (settings.arenaEnable && arenaAttempts > 0) {
       taskList.push({
-        name: "竞技场战斗",
-        condition: 13,
+        name: "竞技场免费挑战",
         execute: async () => {
           this.log("开始竞技场战斗流程");
           const hour = new Date().getHours();
@@ -547,8 +560,10 @@ export class DailyTaskRunner {
             "开始竞技场",
           );
 
-          const arenaAttempts = Math.min(3, this.getTaskState(13).remaining);
-          for (let i = 1; i <= arenaAttempts; i++) {
+          let remaining = getArenaRemainingFree(
+            await this.refreshServerRole(tokenId),
+          );
+          for (let i = 1; i <= arenaAttempts && remaining > 0; i++) {
             this.log(`竞技场战斗 ${i}/${arenaAttempts}`);
             const targets = await this.executeGameCommand(
               tokenId,
@@ -574,6 +589,14 @@ export class DailyTaskRunner {
               return false;
             }
             await this.sleep(1000);
+            const next = getArenaRemainingFree(
+              await this.refreshServerRole(tokenId),
+            );
+            if (next >= remaining) {
+              this.log("竞技场次数未更新，停止挑战以免消耗额外资源", "warning");
+              return false;
+            }
+            remaining = next;
           }
         },
       });

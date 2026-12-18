@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { availableTasks } from "../src/utils/batch/constants.js";
+import {
+  availableTasks,
+  migrateScheduledTasks,
+} from "../src/utils/batch/constants.js";
 
 const source = await readFile(
   new URL("../src/views/BatchDailyTasks.vue", import.meta.url),
@@ -25,6 +28,20 @@ const functions = Object.fromEntries(
 );
 const context = vm.createContext({ ...functions });
 vm.runInContext(declaration.getText(ast), context);
+
+test("retired treasure tasks do not block other scheduled actions", () => {
+  const mixed = {
+    id: 1,
+    enabled: true,
+    selectedTasks: ["batchbaoku13", "startBatch", "batchbaoku45", "unknown"],
+  };
+  const retired = { id: 2, enabled: true, selectedTasks: ["batchbaoku45"] };
+  assert.deepEqual(migrateScheduledTasks([mixed, retired]), [
+    { ...mixed, selectedTasks: ["startBatch", "unknown"] },
+    { ...retired, enabled: false, selectedTasks: [] },
+  ]);
+  assert.deepEqual(migrateScheduledTasks(null), []);
+});
 
 test("every configured scheduled task resolves to its existing implementation", () => {
   for (const { value } of availableTasks) {

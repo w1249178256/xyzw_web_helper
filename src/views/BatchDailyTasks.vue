@@ -494,32 +494,6 @@
                 </n-button>
               </n-space>
             </n-tab-pane>
-            <n-tab-pane name="baoku" tab="宝库">
-              <n-space>
-                <n-button
-                  size="small"
-                  @click="batchbaoku13"
-                  :disabled="
-                    isRunning ||
-                    selectedTokens.length === 0 ||
-                    !isbaokuActivityOpen
-                  "
-                >
-                  一键宝库前3层
-                </n-button>
-                <n-button
-                  size="small"
-                  @click="batchbaoku45"
-                  :disabled="
-                    isRunning ||
-                    selectedTokens.length === 0 ||
-                    !isbaokuActivityOpen
-                  "
-                >
-                  一键宝库4,5层
-                </n-button>
-              </n-space>
-            </n-tab-pane>
             <n-tab-pane name="weirdTower" tab="怪异塔">
               <n-space>
                 <n-input-number
@@ -3063,6 +3037,7 @@ import { gameTokens, tokenGroups, useTokenStore } from "@/stores/tokenStore";
 import {
   addTaskSaveLog,
   availableTasks,
+  migrateScheduledTasks,
   bossTimesOptions,
   // Constants
   boxTypeOptions,
@@ -3099,8 +3074,6 @@ import {
 } from "@/utils/batch/blackMarketConfig";
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
-
-import { isSameGameValue } from "@/utils/gameValue.js";
 
 import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
 
@@ -3187,10 +3160,6 @@ const tokens = computed(() => tokenStore.gameTokens);
 const ismengjingActivityOpen = computed(() => {
   const day = new Date().getDay();
   return day === 0 || day === 1 || day === 3 || day === 4;
-});
-const isbaokuActivityOpen = computed(() => {
-  const day = new Date().getDay();
-  return !isSameGameValue(day, 1) && !isSameGameValue(day, 2);
 });
 const isarenaActivityOpen = computed(() => {
   const hour = new Date().getHours();
@@ -3670,7 +3639,7 @@ const batchSettings = reactive({
   commandDelay: 500, // 命令间延迟
   taskDelay: 500, // 任务间延迟
   actionDelay: 300, // 一般操作延迟（开箱、钓鱼、招募等）
-  battleDelay: 500, // 战斗延迟（宝库、竞技场等）
+  battleDelay: 500, // 战斗延迟（竞技场等）
   refreshDelay: 1000, // 刷新延迟
   longDelay: 3000, // 长延迟（功法赠送等）
   // 其他配置
@@ -3797,7 +3766,6 @@ const taskGroupDefinitions = [
       "batchBuyDreamItems",
     ],
   },
-  { name: "baoku", label: "宝库", tasks: ["batchbaoku13", "batchbaoku45"] },
   {
     name: "weirdTower",
     label: "怪异塔",
@@ -3895,10 +3863,7 @@ const loadScheduledTasks = () => {
     const saved = localStorage.getItem("scheduledTasks");
 
     if (saved) {
-      const parsed = JSON.parse(saved);
-
-      // Ensure we have an array
-      scheduledTasks.value = Array.isArray(parsed) ? parsed : [];
+      scheduledTasks.value = migrateScheduledTasks(JSON.parse(saved));
     } else {
       scheduledTasks.value = [];
     }
@@ -4304,7 +4269,7 @@ const importConfig = async ({ file }) => {
 
         // Import scheduled tasks
         if (Array.isArray(importData.scheduledTasks)) {
-          importData.scheduledTasks.forEach((task) => {
+          migrateScheduledTasks(importData.scheduledTasks).forEach((task) => {
             // Check if task already exists
             const exists = scheduledTasks.value.some((t) => t.id === task.id);
             if (!exists && task.id) {
@@ -4697,8 +4662,6 @@ function getScheduledTask(taskName) {
     batchFish,
     batchRecruit,
     batchRedeemCodes,
-    batchbaoku13,
-    batchbaoku45,
     batchmengjing,
     batchclubsign,
     batchCampChallenge,
@@ -4869,18 +4832,6 @@ const executeScheduledTask = async (task) => {
     // Task types share account connections and run state; account-level concurrency stays inside each task.
     for (const taskName of task.selectedTasks) {
       if (shouldStop.value) break;
-
-      if (
-        ["batchbaoku45", "batchbaoku13"].includes(taskName) &&
-        !isbaokuActivityOpen.value
-      ) {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `跳过任务: ${availableTasks.find((t) => t.value === taskName)?.label || taskName} (不在宝库开放时间)`,
-          type: "warning",
-        });
-        continue;
-      }
 
       if (
         ["batchmengjing", "batchBuyDreamItems"].includes(taskName) &&
@@ -6169,8 +6120,7 @@ const {
 } = tasksItem;
 
 const tasksDungeon = createTasksDungeon(createTaskDeps());
-const { batchbaoku13, batchbaoku45, batchmengjing, batchBuyDreamItems } =
-  tasksDungeon;
+const { batchmengjing, batchBuyDreamItems } = tasksDungeon;
 
 const tasksArena = createTasksArena(createTaskDeps());
 const { batcharenafight, batchTopUpFish, batchTopUpArena } = tasksArena;
