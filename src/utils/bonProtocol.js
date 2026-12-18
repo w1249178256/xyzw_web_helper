@@ -619,6 +619,10 @@ export class ProtoMsgLegion {
 }
 
 export class ProtoMsg {
+  get hint() {
+    return this._raw.hint;
+  }
+
   constructor(raw) {
     if (raw?.cmd) {
       raw.cmd = raw.cmd.toLowerCase();

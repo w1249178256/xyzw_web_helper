@@ -135,3 +135,7 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+!desktop/README.md
+.env.docker
+public/accounts_backup.json

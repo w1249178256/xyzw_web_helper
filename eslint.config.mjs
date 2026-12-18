@@ -17,7 +17,6 @@ export default antfu(
       "**/*.d.ts",
       "src/xyzw/**",
       "src/utils/apexStageMap.js",
-      "src/utils/readable-xyzw-ws.js",
       "public/game/{assets,src}/**",
       "public/game/{cocos2d-*,game-defines.*,main.*,patch*,sh1*,xh.js}",
       "**/*.md",

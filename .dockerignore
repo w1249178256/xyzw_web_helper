@@ -1,0 +1,27 @@
+# Only build inputs belong in the Docker context.
+**
+!package.json
+!pnpm-lock.yaml
+!index.html
+!tsconfig*.json
+!vite.config.js
+!uno.config.ts
+!worker.js
+!src/
+!src/**
+!public/
+!public/**
+!docker/
+!docker/nginx.conf
+!render-backend/
+!render-backend/package.json
+!render-backend/server.js
+!render-backend/lib/
+!render-backend/lib/*.js
+**/.env*
+**/*.bin
+**/*.token
+**/accounts_backup.json
+**/xyzw_data
+**/node_modules
+**/*.log
