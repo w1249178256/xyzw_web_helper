@@ -381,7 +381,7 @@ const handleUserAction = async (key) => {
   color: var(--text-primary);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 992px) {
   .nav-item span {
     display: none;
   }
