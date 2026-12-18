@@ -24,6 +24,8 @@ const errorCodeMap = {
   7500100: "密码输入错误",
   7500120: "密码输入错误次数已达上限",
   200400: "操作太快，请稍后再试",
+  400312: "操作过快，请稍后再试",
+  400340: "操作过快，请稍后重试",
   200760: "您当前看到的界面已发生变化，请重新登录",
   2300190: "今天已经签到过了",
   2300370: "俱乐部商品购买数量超出上限",
@@ -309,6 +311,9 @@ export function registerDefaultCommands(reg) {
     // 队伍相关
     .register("presetteam_getinfo")
     .register("presetteam_getinfo")
+    .register("presetteam_typegetinfo", {
+      types: [101, 102, 103, 104, 105, 106, 107, 108],
+    })
     .register("presetteam_setteam")
     .register("presetteam_saveteam", { teamId: 1 })
     .register("role_gettargetteam")
@@ -337,6 +342,25 @@ export function registerDefaultCommands(reg) {
 
     // 梦魇相关
     .register("nightmare_getroleinfo")
+    .register("nightmare_getroominfo", { roomId: "" })
+    .register("nightmare_setfighter", { roomId: "", roleId: 0 })
+    .register("nightmare_fight", { roomId: "", roleId: 0 })
+    .register("nightmare_leadercomplete", { roomId: "" })
+    .register("nightmare_restore", { roomId: "", roleId: 0 })
+    .register("nightmare_dismiss", { roomId: "" })
+    .register("nightmare_claimweekreward")
+    .register("nightmare_clickturntable")
+    .register("nightmare_claimturnrewardtimes")
+    .register("nightmare_getcharm")
+    .register("nightmare_buycharm")
+    .register("nmext_getinfo")
+    .register("nmext_startboss", {
+      bossId: 1,
+      battleTeam: {},
+      lordWeaponId: 0,
+      presetTeamType: 0,
+      petUId: "",
+    })
     .register("dungeon_selecthero")
     .register("bosstower_gethelprank")
     .register("dungeon_buymerchant")
@@ -403,6 +427,42 @@ export function registerDefaultCommands(reg) {
 
     // 咸王宝库
     .register("matchteam_getroleteaminfo")
+    .register("matchteam_create", {
+      teamCfgId: 1,
+      setting: {
+        name: "",
+        notice: "",
+        secret: 1,
+        apply: 0,
+        applyList: [],
+        star: 0,
+      },
+      param: 0,
+      custom: {},
+      extParam: 0,
+    })
+    .register("matchteam_join", { teamId: "" })
+    .register("matchteam_memberprepare", { teamId: "" })
+    .register("matchteam_getteaminfo", { teamId: "" })
+    .register("matchteam_dismiss", { teamId: "" })
+    .register("matchteam_getrandteamlist", {
+      teamCfgId: 1,
+      param: 0,
+      custom: {},
+    })
+    .register("matchteam_openteam", { teamId: "" })
+    .register("team_setteam", {
+      teamType: 3,
+      battleTeam: {},
+      lordWeaponId: 0,
+      petUId: "",
+      cCMonsterId: 0,
+    })
+    .register("hero_calcpowerbyteam", {
+      battleTeam: {},
+      lordWeaponId: 0,
+      petUId: "",
+    })
     .register("bosstower_getinfo")
     .register("bosstower_startboss")
     .register("bosstower_startbox")
@@ -503,6 +563,7 @@ export class XyzwWebSocketClient {
 
     this.dialogStatus = false;
     this.messageListener = null;
+    this.eventListeners = new Map();
     this.showMsg = false;
     this.connected = false;
     this.isReconnecting = false; // 重连状态标志
@@ -623,6 +684,7 @@ export class XyzwWebSocketClient {
                 }
 
                 // 回调处理
+                this._emitMessageEvent(packet);
                 if (this.messageListener) {
                   this.messageListener(packet);
                 }
@@ -699,6 +761,7 @@ export class XyzwWebSocketClient {
         }
 
         // 回调处理
+        this._emitMessageEvent(packet);
         if (this.messageListener) {
           this.messageListener(packet);
         }
@@ -740,6 +803,40 @@ export class XyzwWebSocketClient {
   /** 注册消息回调 */
   setMessageListener(fn) {
     this.messageListener = fn;
+  }
+
+  /**
+   * Subscribe to a specific server command push.
+   * @param {string} event Server command name.
+   * @param {Function} handler Event payload callback.
+   * @returns {Function} Unsubscribe callback.
+   */
+  on(event, handler) {
+    const key = String(event || "").toLowerCase();
+    if (!key || typeof handler !== "function") return () => {};
+    const listeners = this.eventListeners.get(key) || new Set();
+    listeners.add(handler);
+    this.eventListeners.set(key, listeners);
+    return () => {
+      listeners.delete(handler);
+      if (listeners.size === 0) this.eventListeners.delete(key);
+    };
+  }
+
+  /** Dispatch a decoded server push to command-specific listeners. */
+  _emitMessageEvent(packet) {
+    const cmd = String(packet?.cmd || packet?._raw?.cmd || "").toLowerCase();
+    const listeners = this.eventListeners.get(cmd);
+    if (!listeners || listeners.size === 0) return;
+    const data =
+      packet?.rawData ?? packet?.decodedBody ?? packet?.body ?? packet;
+    for (const handler of [...listeners]) {
+      try {
+        handler(data);
+      } catch (error) {
+        gameLogger.warn(`处理服务器推送 ${cmd} 失败:`, error.message);
+      }
+    }
   }
 
   /** 控制台消息开关 */
@@ -1189,6 +1286,19 @@ export class XyzwWebSocketClient {
       legion_getarearankresp: "legion_getarearank",
       legionwar_getgoldmonthwarrankresp: "legionwar_getgoldmonthwarrank",
       nightmare_getroleinforesp: "nightmare_getroleinfo",
+      nightmare_getroominforesp: "nightmare_getroominfo",
+      nightmare_setfighterresp: "nightmare_setfighter",
+      nightmare_fightresp: "nightmare_fight",
+      nightmare_leadercompleteresp: "nightmare_leadercomplete",
+      nightmare_restoreresp: "nightmare_restore",
+      nightmare_dismissresp: "nightmare_dismiss",
+      nightmare_claimweekrewardresp: "nightmare_claimweekreward",
+      nightmare_clickturntableresp: "nightmare_clickturntable",
+      nightmare_claimturnrewardtimesresp: "nightmare_claimturnrewardtimes",
+      nightmare_getcharmresp: "nightmare_getcharm",
+      nightmare_buycharmresp: "nightmare_buycharm",
+      nmext_getinforesp: "nmext_getinfo",
+      nmext_startbossresp: "nmext_startboss",
       fight_startlevelresp: "fight_startlevel",
       fight_calcleveltimeresp: "fight_calcleveltime",
       fight_levelresp: "fight_level",
@@ -1222,6 +1332,7 @@ export class XyzwWebSocketClient {
       arena_getarearankresp: "arena_getarearank",
       presetteam_saveteamresp: "presetteam_saveteam",
       presetteam_getinforesp: "presetteam_getinfo",
+      presetteam_typegetinforesp: "presetteam_typegetinfo",
       mail_claimallattachmentresp: "mail_claimallattachment",
       store_buyresp: "store_purchase",
       store_getpurchaseresp: "store_getpurchase",
@@ -1265,6 +1376,15 @@ export class XyzwWebSocketClient {
       pearl_unloadskillresp: "pearl_unloadskill",
       // 咸王宝库
       matchteam_getroleteaminforesp: "matchteam_getroleteaminfo",
+      matchteam_createresp: "matchteam_create",
+      matchteam_joinresp: "matchteam_join",
+      matchteam_memberprepareresp: "matchteam_memberprepare",
+      matchteam_getteaminforesp: "matchteam_getteaminfo",
+      matchteam_dismissresp: "matchteam_dismiss",
+      matchteam_getrandteamlistresp: "matchteam_getrandteamlist",
+      matchteam_openteamresp: "matchteam_openteam",
+      team_setteamresp: "team_setteam",
+      hero_calcpowerbyteamresp: "hero_calcpowerbyteam",
       bosstower_getinforesp: "bosstower_getinfo",
       bosstower_startbossresp: "bosstower_startboss",
       bosstower_startboxresp: "bosstower_startbox",
