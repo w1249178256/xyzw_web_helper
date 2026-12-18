@@ -774,3 +774,18 @@ test("pending counts include distinct supplemental failures without counting a f
   assert.equal(result.remainingTasks, 1);
   assert.equal(result.incomplete, 2);
 });
+
+test("a removed daily task skips only its own action", async () => {
+  const f = fixture({ 6: 2, 7: 2 });
+  const runner = f.runner();
+  runner.loadConfig = async () => ({
+    ...config,
+    tasks: config.tasks.filter((item) => item.completeCondition !== 6),
+  });
+  await runner.run("account-a", {}, settings);
+  assert.equal(
+    f.calls.some((c) => c.cmd === "system_buygold"),
+    false,
+  );
+  assert.equal(f.calls.filter((c) => c.cmd === "item_openbox").length, 1);
+});
