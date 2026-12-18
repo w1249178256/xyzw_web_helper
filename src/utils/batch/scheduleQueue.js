@@ -1,9 +1,18 @@
 import { availableTasks, normalizeTowerTasks } from "./constants.js";
 import { matchesCronExpression, normalizeDailyTime } from "./cronUtils.js";
+import { claimScheduleMinute, scheduleKey } from "./scheduleClaim.js";
 
 const labels = new Map(
   availableTasks.map(({ value, label }) => [value, label]),
 );
+// 只允许配置中列出的定时任务。手动操作和辅助函数不能通过导入计划调用。
+export function createScheduledTaskResolver(actions) {
+  return (name) =>
+    labels.has(name) && Object.hasOwn(actions, name)
+      ? actions[name]
+      : undefined;
+}
+
 const scheduledFlag = new Set([
   "batchOpenBox",
   "batchOpenBoxByPoints",
@@ -55,6 +64,8 @@ export function createScheduleQueue({
   storage,
   getTasks,
   isBusy,
+  isCurrent = () => true,
+  claimMinute = claimScheduleMinute,
   execute,
   onChange,
   onError,
@@ -71,10 +82,9 @@ export function createScheduleQueue({
     );
   const contains = (id) =>
     active?.id === id || pending.some((entry) => entry.id === id);
-  const key = (id) => `lastTaskExecution_${id}`;
-
   function cancel() {
     pending.length = 0;
+    active?.controller?.abort();
     notify();
   }
 
@@ -89,15 +99,45 @@ export function createScheduleQueue({
         continue;
       }
       active = entry;
+      if (!entry.manual) entry.controller = new AbortController();
       notify();
       try {
         if (!entry.manual) {
-          if (storage.getItem(key(task.id)) === entry.minute) continue;
-          storage.setItem(key(task.id), entry.minute);
+          const { signal } = entry.controller;
+          const current = () =>
+            !disposed &&
+            !signal.aborted &&
+            task.enabled &&
+            getTasks().find((item) => item.id === entry.id) === task &&
+            JSON.stringify(task) === entry.revision &&
+            isCurrent(task) === true;
+          if (!entry.claimed) {
+            entry.claimed = await claimMinute({
+              storage,
+              id: entry.id,
+              minute: entry.minute,
+              signal,
+              isCurrent: current,
+            });
+          }
+          // 等待锁、事务提交或其他批量操作时，用户仍能停止、修改计划或切换页面。
+          if (
+            !entry.claimed ||
+            !current() ||
+            storage.getItem(scheduleKey(entry.id)) !== entry.minute
+          )
+            continue;
+          if (isBusy()) {
+            pending.unshift(entry);
+            continue;
+          }
         }
+        // 已启动的执行仍由业务层停止，不能把执行失败当作等待锁被取消。
+        entry.controller = null;
         await execute(task, entry.manual, () => disposed);
       } catch (error) {
-        onError(task, error, entry.manual);
+        if (!entry.controller?.signal.aborted)
+          onError(task, error, entry.manual);
       } finally {
         active = null;
         notify();
@@ -127,7 +167,13 @@ export function createScheduleQueue({
       )
         continue;
       queuedThisMinute.add(task.id);
-      pending.push({ task, id: task.id, minute, manual: false });
+      pending.push({
+        task,
+        id: task.id,
+        minute,
+        manual: false,
+        revision: JSON.stringify(task),
+      });
     }
     if (pending.length) notify();
     return drain();

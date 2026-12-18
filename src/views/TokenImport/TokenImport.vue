@@ -106,38 +106,22 @@
             </n-button>
           </n-upload>
         </div>
-        <ManualTokenForm
+        <NAlert v-if="formLoadFailed" type="error" role="alert">
+          表单加载失败，请检查网络后重试。如果仍然失败，请刷新页面。
+          <n-button size="small" @click="formAttempt++">重试</n-button>
+        </NAlert>
+        <component
+          :is="activeForm"
+          v-else-if="activeForm"
+          v-bind="
+            importMethod === 'singlebin'
+              ? { restoring: restoringConfig, onLock: setBinBusy }
+              : {}
+          "
           @cancel="showImportForm = false"
           @ok="showImportForm = false"
-          v-if="importMethod === 'manual'"
         />
-        <UrlTokenForm
-          @cancel="showImportForm = false"
-          @ok="showImportForm = false"
-          v-if="importMethod === 'url'"
-        />
-        <WxQrcodeForm
-          @cancel="showImportForm = false"
-          @ok="showImportForm = false"
-          v-if="importMethod === 'wxQrcode'"
-        />
-        <MobileTokenForm
-          @cancel="showImportForm = false"
-          @ok="showImportForm = false"
-          v-if="importMethod === 'mobile'"
-        />
-        <BinTokenForm
-          @cancel="showImportForm = false"
-          @ok="showImportForm = false"
-          v-if="importMethod === 'bin'"
-        />
-        <SingleBinTokenForm
-          :restoring="restoringConfig"
-          @lock="(locked) => (binBusy = locked)"
-          @cancel="showImportForm = false"
-          @ok="showImportForm = false"
-          v-if="importMethod === 'singlebin'"
-        />
+        <p v-else-if="showImportForm" role="status">正在加载表单…</p>
       </a-modal>
 
       <section v-if="tokenStore.hasTokens" aria-label="账号列表">
@@ -377,6 +361,7 @@ import {
   onUnmounted,
   reactive,
   ref,
+  shallowRef,
   toRaw,
   watch,
 } from "vue";
@@ -398,6 +383,7 @@ import {
   selectAllTokenIds,
   toggleTokenSelection,
 } from "@/utils/gameSelection";
+import { loadImportRuntime, needsFormRuntime } from "@/utils/importRuntime.js";
 import { scheduleAuthUserRequest, transformToken } from "@/utils/token";
 import { sortFields, useTokenSort } from "@/utils/tokenSort.js";
 import {
@@ -405,14 +391,8 @@ import {
   refreshTokenFromCombUser,
   roleIndexFromServerId,
 } from "@/utils/wechatForceLogout";
-import BinTokenForm from "./BinTokenForm.vue";
 import TokenAccount from "./components/TokenAccount.vue";
-import ManualTokenForm from "./ManualTokenForm.vue";
-import MobileTokenForm from "./MobileTokenForm.vue";
-import SingleBinTokenForm from "./SingleBinTokenForm.vue";
 import { filterAccounts, moveToken } from "./tokenPresentation.js";
-import UrlTokenForm from "./UrlTokenForm.vue";
-import WxQrcodeForm from "./WxQrcodeForm.vue";
 // 接收路由参数
 const props = defineProps({
   token: String,
@@ -450,12 +430,32 @@ const showEditModal = ref(false);
 const editFormRef = ref(null);
 const editingToken = ref(null);
 const importMethods = [
-  { value: "manual", label: "手动输入" },
-  { value: "url", label: "URL 获取" },
-  { value: "wxQrcode", label: "微信扫码" },
-  { value: "mobile", label: "手机验证码" },
-  { value: "bin", label: "BIN 多角色" },
-  { value: "singlebin", label: "BIN 单角色" },
+  {
+    value: "manual",
+    label: "手动输入",
+    load: () => import("./ManualTokenForm.vue"),
+  },
+  { value: "url", label: "URL 获取", load: () => import("./UrlTokenForm.vue") },
+  {
+    value: "wxQrcode",
+    label: "微信扫码",
+    load: () => import("./WxQrcodeForm.vue"),
+  },
+  {
+    value: "mobile",
+    label: "手机验证码",
+    load: () => import("./MobileTokenForm.vue"),
+  },
+  {
+    value: "bin",
+    label: "BIN 多角色",
+    load: () => import("./BinTokenForm.vue"),
+  },
+  {
+    value: "singlebin",
+    label: "BIN 单角色",
+    load: () => import("./SingleBinTokenForm.vue"),
+  },
 ];
 const importMethod = ref(props.initialMethod || "manual");
 watch(
@@ -464,6 +464,35 @@ watch(
     importMethod.value = method || "manual";
     showImportForm.value = Boolean(method) || !tokenStore.hasTokens;
   },
+);
+const activeForm = shallowRef(null);
+const formLoadFailed = ref(false);
+const formAttempt = ref(0);
+function setBinBusy(locked) {
+  binBusy.value = locked;
+}
+watch(
+  [showImportForm, importMethod, formAttempt],
+  async ([visible, method], _, onCleanup) => {
+    activeForm.value = null;
+    formLoadFailed.value = false;
+    if (!visible) return;
+
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    try {
+      if (needsFormRuntime(method)) await loadImportRuntime();
+      if (!current) return;
+      const form = importMethods.find(({ value }) => value === method);
+      const loaded = await form.load();
+      if (current) activeForm.value = loaded.default;
+    } catch {
+      if (current) formLoadFailed.value = true;
+    }
+  },
+  { immediate: true },
 );
 const refreshingTokens = ref(new Set());
 const connectingTokens = ref(new Set());
@@ -1179,6 +1208,7 @@ const importBatchConfig = (data) => {
       });
     }
 
+    window.dispatchEvent(new Event("batch-config-imported"));
     message.success(
       `导入成功：${importedTokens} 个新账号，${importedTasks} 个新定时任务${
         data.tokenSettings?.length

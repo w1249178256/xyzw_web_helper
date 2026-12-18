@@ -9,7 +9,7 @@
       <n-loading-bar-provider>
         <n-notification-provider>
           <n-dialog-provider>
-            <router-view />
+            <BatchScheduleHost><router-view /></BatchScheduleHost>
           </n-dialog-provider>
         </n-notification-provider>
       </n-loading-bar-provider>
@@ -21,6 +21,7 @@
 import { darkTheme, dateZhCN, zhCN } from "naive-ui";
 import { onUnmounted, shallowRef, watch } from "vue";
 import { installTheme, useTheme } from "@/composables/useTheme";
+import BatchScheduleHost from "@/views/BatchDailyTasks/BatchScheduleHost.vue";
 const { isDark } = useTheme();
 onUnmounted(installTheme());
 

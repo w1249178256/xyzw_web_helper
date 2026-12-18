@@ -49,21 +49,13 @@ try {
   // initialization order and browser-global semantics survive production builds.
   const engines = ["cocos2d-js-min.js", "game-defines.js", "index.js"];
   let html = await fs.readFile(path.join(work, "index.html"), "utf8");
-  for (const name of engines) {
-    const tag = `<script type="module" src="/src/xyzw/${name}"></script>`;
-    if (!html.includes(tag))
-      throw new Error(
-        `Original engine entry changed: ${name}; review the desktop adapter.`,
-      );
-    html = html.replace(tag, "");
-  }
+  const appEntry = '<script type="module" src="/src/main.js"></script>';
+  if (!html.includes(appEntry) || html.includes("/src/xyzw/"))
+    throw new Error("Web entry changed; review the desktop engine adapter.");
   const tags = engines
     .map((name) => `    <script src="/desktop-engine/${name}"></script>`)
     .join("\n");
-  html = html.replace(
-    '<script type="module" src="/src/main.js"></script>',
-    `${tags}\n    <script type="module" src="/src/main.js"></script>`,
-  );
+  html = html.replace(appEntry, `${tags}\n    ${appEntry}`);
   await fs.writeFile(path.join(work, "index.html"), html);
   await fs.mkdir(path.join(work, "public/desktop-engine"), { recursive: true });
   for (const name of engines)
@@ -102,6 +94,10 @@ try {
   await vite.build({
     ...config,
     root: work,
+    define: {
+      ...config.define,
+      "import.meta.env.DESKTOP_ENGINE_PRELOADED": "true",
+    },
     configFile: false,
     base: "/",
     build: {

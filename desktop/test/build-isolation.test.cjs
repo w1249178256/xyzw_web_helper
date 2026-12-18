@@ -62,7 +62,20 @@ test(
       "utf8",
     );
     assert.match(html, /src="\/assets\//);
-    assert.match(html, /src="\/desktop-engine\/index.js"/);
+    const scripts = [
+      ...html.matchAll(/<script src="\/desktop-engine\/([^"]+)"/g),
+    ].map((match) => match[1]);
+    assert.deepEqual(scripts, [
+      "cocos2d-js-min.js",
+      "game-defines.js",
+      "index.js",
+    ]);
+    const assets = await fs.readdir(path.join(root, "desktop/web/assets"));
+    assert.equal(
+      assets.some((name) => /^(cocos2d-js-min|game-defines)-/.test(name)),
+      false,
+      "desktop must not bundle duplicate lazy engine scripts",
+    );
     const proxies = require("../proxies.cjs");
     assert.equal(proxies.length, 4);
   },

@@ -49,6 +49,15 @@ export default antfu(
       "vue/component-definition-name-casing": ["error", "PascalCase"],
     },
   },
+  {
+    name: "project/batch-and-import-bindings",
+    files: [
+      "src/views/BatchDailyTasks.vue",
+      "src/views/BatchDailyTasks/**/*.{js,vue}",
+      "src/views/TokenImport/TokenImport.vue",
+    ],
+    rules: { "no-undef": "error", "vue/no-undef-properties": "error" },
+  },
   // The storage bridge is maintained here, unlike the bundled game client.
   {
     name: "project/game-storage-bridge",

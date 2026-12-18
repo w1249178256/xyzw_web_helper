@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { migrateScheduledTasks } from "../../utils/batch/constants.js";
 import {
   calculateNextExecutionTime,
@@ -37,6 +37,8 @@ export function useBatchSchedules({
   addLog,
   now,
   storage = localStorage,
+  pageActive = ref(true),
+  canRun = ref(true),
 }) {
   const saved = readTasks(storage, message);
   const scheduledTasks = ref(saved.tasks);
@@ -48,6 +50,22 @@ export function useBatchSchedules({
   const log = (text, type = "info") =>
     addLog({ time: new Date().toLocaleTimeString(), message: text, type });
 
+  function refresh() {
+    const latest = readTasks(storage, message);
+    if (latest.revision === saved.revision) return;
+    saved.revision = latest.revision;
+    // 排队记录持有任务引用。其他标签页修改无关计划时保留未变化的对象。
+    const current = new Map(
+      scheduledTasks.value.map((task) => [task.id, task]),
+    );
+    scheduledTasks.value = latest.tasks.map((task) => {
+      const previous = current.get(task.id);
+      return previous && JSON.stringify(previous) === JSON.stringify(task)
+        ? previous
+        : task;
+    });
+  }
+  let draftRevision;
   function saveScheduledTasks(next) {
     try {
       if (saved.revision === undefined) {
@@ -70,11 +88,14 @@ export function useBatchSchedules({
   }
 
   function openTaskModal(task = null) {
+    draftRevision = saved.revision;
     editingTask.value = task;
     showTaskModal.value = true;
   }
 
   function saveTask(task) {
+    if (draftRevision !== saved.revision)
+      return message.error("定时任务已在其他页面修改，请重新打开编辑窗口");
     const next = [...scheduledTasks.value];
     if (editingTask.value) {
       const index = next.indexOf(editingTask.value);
@@ -160,6 +181,10 @@ export function useBatchSchedules({
     storage,
     getTasks: () => scheduledTasks.value,
     isBusy: () => isRunning.value,
+    isCurrent: () =>
+      canRun.value &&
+      saved.revision !== undefined &&
+      (storage.getItem("scheduledTasks") ?? null) === saved.revision,
     execute,
     onChange: (ids, activeId) => {
       activeScheduleId.value = activeId;
@@ -200,37 +225,48 @@ export function useBatchSchedules({
     ),
   );
   const shortestCountdownTask = computed(() => upcoming.value[0]?.task);
-  const pageLoadTime = Date.now();
-  let timer;
+  let pageLoadTime = Date.now();
+  watch(pageActive, () => {
+    pageLoadTime = Date.now();
+  });
+  watch(
+    canRun,
+    (allowed) => {
+      if (!allowed) queue.cancel();
+    },
+    { flush: "sync" },
+  );
   let checkedMinute;
   let checkedTasks;
-  onMounted(() => {
-    log("定时任务调度服务已启动");
-    timer = setInterval(() => {
-      now.value = Date.now();
-      if (
-        checkedMinute !== minute.value ||
-        checkedTasks !== scheduledTasks.value
-      ) {
-        checkedMinute = minute.value;
-        checkedTasks = scheduledTasks.value;
-        queue.tick(new Date(now.value));
-      }
-      if (
-        batchSettings.enableRefresh &&
-        batchSettings.refreshInterval > 0 &&
-        now.value - pageLoadTime >= batchSettings.refreshInterval * 60000 &&
-        !isRunning.value &&
-        !executingTaskIds.value.length
-      )
-        window.location.reload();
-    }, 1000);
-  });
-  onBeforeUnmount(() => {
+  log("定时任务调度服务已启动");
+  const timer = setInterval(() => {
+    if (!canRun.value) return;
+    now.value = Date.now();
+    if (
+      checkedMinute !== minute.value ||
+      checkedTasks !== scheduledTasks.value
+    ) {
+      checkedMinute = minute.value;
+      checkedTasks = scheduledTasks.value;
+      queue.tick(new Date(now.value));
+    }
+    if (
+      pageActive.value &&
+      !showTaskModal.value &&
+      batchSettings.enableRefresh &&
+      batchSettings.refreshInterval > 0 &&
+      now.value - pageLoadTime >= batchSettings.refreshInterval * 60000 &&
+      !isRunning.value &&
+      !executingTaskIds.value.length
+    )
+      window.location.reload();
+  }, 1000);
+  onScopeDispose(() => {
     clearInterval(timer);
     queue.dispose();
   });
   return {
+    refresh,
     scheduledTasks,
     saveScheduledTasks,
     showTasksModal,

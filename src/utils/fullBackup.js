@@ -20,6 +20,7 @@ const BACKUP_VERSION = 1;
 const SKIP_PREFIXES = ["ws_connection_", "bin_data_"];
 const SKIP_KEYS = new Set([
   "activeConnections",
+  "batchBackgroundEnabled", // 跨页执行仅由当前浏览器主动开启。
   "multi-game_active_launch_v1",
   "FORCE_LOGIN",
   "test",

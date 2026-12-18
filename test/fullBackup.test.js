@@ -281,3 +281,17 @@ test("merge keeps existing credential rows and adds only missing keys", async ()
     { id: "new", data: "new" },
   ]);
 });
+
+test("backups never enable or overwrite this browser's cross-page scheduling choice", async () => {
+  const key = "batchBackgroundEnabled";
+  localStorage.setItem(key, "true");
+  const exported = await collectFullBackup();
+  assert.equal(Object.hasOwn(exported.localStorage, key), false);
+  await restoreFullBackup(backup({ [key]: "false" }));
+  assert.equal(localStorage.getItem(key), "true");
+  localStorage.removeItem(key);
+  for (const mode of ["merge", "replace"]) {
+    await restoreFullBackup(backup({ [key]: "true" }), mode);
+    assert.equal(localStorage.getItem(key), null);
+  }
+});

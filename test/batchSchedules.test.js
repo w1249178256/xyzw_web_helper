@@ -328,3 +328,27 @@ test("saving an older draft preserves newer edits from a different tab", (t) => 
   assert.equal(api.showTaskModal.value, true);
   assert.equal(notices.at(-1)[0], "error");
 });
+
+test("a different tab can refresh the list without invalidating an unrelated queued task or overwriting a draft", async (t) => {
+  const running = ref(true);
+  const calls = [];
+  const { api, storage, notices } = mountSchedules(t, {
+    isRunning: running,
+    resolve: (name) => () => calls.push(name),
+  });
+  const [a, b] = api.scheduledTasks.value;
+  api.openTaskModal(b);
+  await api.manualExecuteTask(a);
+  const raw = JSON.stringify([daily("a"), { ...b, name: "updated" }]);
+  storage.setItem("scheduledTasks", raw);
+  api.refresh();
+  assert.equal(api.scheduledTasks.value[1].name, "updated");
+  assert.equal(api.editingTask.value, b);
+  api.saveTask({ ...b, name: "old" });
+  assert.equal(storage.getItem("scheduledTasks"), raw);
+  assert.equal(api.showTaskModal.value, true);
+  assert.equal(notices.at(-1)[0], "error");
+  running.value = false;
+  await nextTick();
+  assert.deepEqual(calls, ["startBatch"]);
+});

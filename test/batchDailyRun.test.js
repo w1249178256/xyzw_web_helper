@@ -4,17 +4,21 @@ import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-const component = await readFile(
-  new URL("../src/views/BatchDailyTasks.vue", import.meta.url),
+const script = await readFile(
+  new URL(
+    "../src/views/BatchDailyTasks/createBatchRuntime.js",
+    import.meta.url,
+  ),
   "utf8",
 );
-const script = component.match(/<script setup[^>]*>([\s\S]*?)<\/script>/)?.[1];
-assert.ok(script, "BatchDailyTasks must contain a setup script");
 const source = ts.createSourceFile(
-  "BatchDailyTasks.js",
+  "createBatchRuntime.js",
   script,
   ts.ScriptTarget.Latest,
   true,
+);
+const runtime = source.statements.find(
+  (n) => ts.isFunctionDeclaration(n) && n.name?.text === "createBatchRuntime",
 );
 const names = new Set([
   "waitForConnectionSlot",
@@ -22,7 +26,7 @@ const names = new Set([
   "ensureConnection",
   "startBatch",
 ]);
-const declarations = source.statements
+const declarations = runtime.body.statements
   .filter(
     (statement) =>
       ts.isVariableStatement(statement) &&
@@ -33,7 +37,7 @@ const declarations = source.statements
   .map((statement) => statement.getText(source))
   .join("\n");
 
-/** Run the component's actual batch orchestration with isolated transports and refs. */
+/** Run the runtime's actual batch orchestration with isolated transports and refs. */
 function fixture({
   connected = true,
   connectionSucceeds = true,
