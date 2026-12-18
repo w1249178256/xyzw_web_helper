@@ -92,8 +92,12 @@
             type="primary"
             size="small"
             :disabled="
-              loading1 || (!exportmethod.includes('1') && !battleRecords1)
+              loading1 ||
+              (!exportmethod.includes('1') &&
+                (!exportmethod.includes('2') ||
+                  !battleRecords1?.legionRankList?.length))
             "
+            :loading="rankTable?.exporting"
             @click="handleExport1"
             class="action-btn export-btn"
           >
@@ -106,139 +110,13 @@
         </div>
       </div>
 
-      <!-- 表格内容区 -->
-      <div ref="exportDom" class="table-content">
-        <!-- 加载状态 -->
-        <div v-if="loading1" class="loading-state">
-          <n-spin size="large">
-            <template #description> 正在加载俱乐部数据... </template>
-          </n-spin>
-        </div>
-
-        <!-- 匹配列表 -->
-        <div
-          v-else-if="battleRecords1 && battleRecords1.legionRankList"
-          class="table-container"
-        >
-          <!-- 表格标题行 -->
-          <div class="table-header">
-            <div class="table-cell rank">排名</div>
-            <div class="table-cell alliance">联盟</div>
-            <div class="table-cell server">服务器</div>
-            <div class="table-cell avatar">头像</div>
-            <div class="table-cell name">名称</div>
-            <div class="table-cell red-quench">红淬</div>
-            <div class="table-cell first-3">前三车头</div>
-            <div class="table-cell power">战力</div>
-            <div class="table-cell score">黄金积分</div>
-            <div class="table-cell level">等级</div>
-            <div class="table-cell announcement">公告</div>
-          </div>
-
-          <!-- 表格数据行 -->
-          <div
-            v-for="(member, memberIndex) in filteredLegionList"
-            :key="member.id"
-            class="table-row"
-            :class="getAllianceClass(allianceincludes(member.announcement))"
-          >
-            <div class="table-cell rank">
-              <div class="rank-container">
-                <span v-if="memberIndex === 0" class="rank-medal gold"></span>
-                <span
-                  v-else-if="memberIndex === 1"
-                  class="rank-medal silver"
-                ></span>
-                <span
-                  v-else-if="memberIndex === 2"
-                  class="rank-medal bronze"
-                ></span>
-                <span v-else class="rank-number">{{ memberIndex + 1 }}</span>
-              </div>
-            </div>
-            <div class="table-cell alliance">
-              <span class="alliance-tag">{{
-                allianceincludes(member.announcement) || "未知联盟"
-              }}</span>
-            </div>
-            <div class="table-cell server">{{ member.serverId || 0 }}</div>
-            <div class="table-cell avatar">
-              <img
-                v-if="member.logo"
-                :src="member.logo"
-                :alt="member.name"
-                class="member-avatar"
-                @error="handleImageError"
-              />
-              <div v-else class="member-avatar-placeholder">
-                {{ member.name?.charAt(0) || "?" }}
-              </div>
-            </div>
-            <div class="table-cell name">{{ member.name }}</div>
-            <div class="table-cell red-quench">{{ member.redQuench || 0 }}</div>
-            <div class="table-cell first-3">
-              <div class="hero-avatars">
-                <div
-                  v-for="(hero, heroIndex) in member.topHeroes"
-                  :key="heroIndex"
-                  class="hero-card"
-                >
-                  <div
-                    class="hero-avatar-container"
-                    @click="handleHeroClick(hero)"
-                  >
-                    <img
-                      v-if="hero.headImg"
-                      :src="hero.headImg"
-                      :alt="hero.name"
-                      class="hero-avatar"
-                    />
-                    <div v-else class="hero-avatar-placeholder">
-                      {{ hero.name?.charAt(0) || "?" }}
-                    </div>
-                  </div>
-                  <div class="hero-info">
-                    <div class="hero-name">{{ hero.name || "未知" }}</div>
-                    <div class="hero-stats">
-                      <span class="hero-power">{{
-                        formatPower(hero.power)
-                      }}</span>
-                      <span
-                        class="hero-redquench"
-                        :class="getRedQuenchClass(hero.redQuench)"
-                        >{{ hero.redQuench }}红</span
-                      >
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="table-cell power">
-              {{ formatPower(member.power) || 0 }}
-            </div>
-            <div class="table-cell score">
-              {{ formatScore(member.score) || 0 }}
-            </div>
-            <div class="table-cell level">
-              <span>{{ member.level || 30 }}</span>
-            </div>
-            <div class="table-cell announcement">
-              {{ member.announcement || "" }}
-            </div>
-          </div>
-        </div>
-
-        <!-- 空状态 -->
-        <div v-else-if="!loading1" class="empty-state">
-          <n-empty description="暂无俱乐部数据" size="large">
-            <template #icon>
-              <n-icon>
-                <DocumentText />
-              </n-icon>
-            </template>
-          </n-empty>
-        </div>
-      </div>
+      <ClubRankTable
+        ref="rankTable"
+        :loading="loading1"
+        :members="battleRecords1?.legionRankList"
+        :gold-start-rank="loadedStartRank"
+        @select="handleHeroClick"
+      />
     </div>
 
     <!-- 玩家信息模态框 -->
@@ -494,7 +372,7 @@
               v-for="(hero, heroIndex) in playerInfo.heroList"
               :key="hero.heroId || heroIndex"
               class="hero-item"
-              @click="selectHeroInfo(hero)"
+              @click="selectedHero = hero"
             >
               <NAvatar
                 round
@@ -536,179 +414,13 @@
       </div>
     </NModal>
 
-    <!-- 武将详情模态框 -->
-    <NModal
-      v-model:show="showHeroModal"
-      class="hero-detail-modal"
-      preset="card"
-      title="武将信息"
-      size="large"
-      :bordered="false"
-      :segmented="{ content: 'soft', footer: 'soft' }"
-      :style="{ width: '600px' }"
-      :show-close="true"
-    >
-      <template #header-extra>
-        <span class="hero-id">武将ID: {{ heroModealTemp?.heroId }}</span>
-      </template>
-
-      <div v-if="heroModealTemp" class="hero-modal-content">
-        <div class="hero-modal-header">
-          <div class="hero-modal-avatar">
-            <img
-              v-if="heroModealTemp.heroAvate"
-              :src="heroModealTemp.heroAvate"
-              :alt="heroModealTemp.heroName"
-            />
-            <div v-else class="hero-placeholder">
-              {{ heroModealTemp.heroName?.substring(0, 2) || "?" }}
-            </div>
-          </div>
-          <div class="hero-modal-basic">
-            <h3 class="hero-modal-name">{{ heroModealTemp.heroName }}</h3>
-            <div class="hero-modal-stats">
-              <span class="stat-item">{{
-                formatPower(heroModealTemp.power)
-              }}</span>
-              <span class="stat-item">等级: {{ heroModealTemp.level }}</span>
-              <span class="stat-item">星级: {{ heroModealTemp.star }}</span>
-              <n-tag :type="heroModealTemp.HolyBeast ? 'success' : 'warning'">
-                {{ heroModealTemp.HolyBeast ? "已激活" : "未激活" }}
-              </n-tag>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-modal-details">
-          <n-descriptions label-placement="left" column="3" bordered>
-            <n-descriptions-item label="战力">
-              {{ formatPower(heroModealTemp.power) }}
-            </n-descriptions-item>
-            <n-descriptions-item label="等级">
-              {{ heroModealTemp.level }}
-            </n-descriptions-item>
-            <n-descriptions-item label="星级">
-              {{ heroModealTemp.star }}
-            </n-descriptions-item>
-            <n-descriptions-item label="开孔数">
-              {{ heroModealTemp.hole }}
-            </n-descriptions-item>
-            <n-descriptions-item label="红孔数">
-              {{ heroModealTemp.red }}
-            </n-descriptions-item>
-            <n-descriptions-item label="四圣状态">
-              {{ heroModealTemp.HolyBeast ? "已激活" : "未激活" }}
-            </n-descriptions-item>
-            <n-descriptions-item
-              label="四圣等级"
-              v-if="heroModealTemp.HolyBeast"
-            >
-              {{ heroModealTemp.HBlevel }}
-            </n-descriptions-item>
-            <n-descriptions-item label="鱼灵">
-              {{
-                !isSameGameValue(
-                  heroModealTemp?.PearlInfo?.FishInfo?.name,
-                  undefined,
-                )
-                  ? heroModealTemp.PearlInfo?.FishInfo?.name
-                  : "无"
-              }}
-            </n-descriptions-item>
-            <n-descriptions-item label="鱼珠技能">
-              {{
-                !isSameGameValue(
-                  heroModealTemp?.PearlInfo?.PearlSkill?.name,
-                  undefined,
-                )
-                  ? heroModealTemp.PearlInfo?.PearlSkill?.name
-                  : "无"
-              }}
-            </n-descriptions-item>
-            <n-descriptions-item label="鱼灵洗练">
-              <div v-if="heroModealTemp?.PearlInfo?.slotMap?.length > 0">
-                <div
-                  v-for="item in heroModealTemp.PearlInfo.slotMap"
-                  :key="item.id"
-                  class="ModalEquipment"
-                  :style="`background-color:${item.value}`"
-                ></div>
-              </div>
-              <div v-else>无</div>
-            </n-descriptions-item>
-          </n-descriptions>
-        </div>
-
-        <div class="hero-modal-equipment">
-          <h4 class="section-title">装备详情</h4>
-          <div class="equipment-grid">
-            <div class="equipment-item">
-              <span class="equipment-label">武器:</span>
-              <div class="equipment-slots">
-                <div
-                  v-for="(item, idx) in Object.values(
-                    Object.values(heroModealTemp.equipment)[0]?.quenches || {},
-                  )"
-                  :key="idx"
-                  class="equipment-slot"
-                  :class="{ 'red-slot': item.colorId === 6 }"
-                ></div>
-              </div>
-            </div>
-            <div class="equipment-item">
-              <span class="equipment-label">衣服:</span>
-              <div class="equipment-slots">
-                <div
-                  v-for="(item, idx) in Object.values(
-                    Object.values(heroModealTemp.equipment)[1]?.quenches || {},
-                  )"
-                  :key="idx"
-                  class="equipment-slot"
-                  :class="{ 'red-slot': item.colorId === 6 }"
-                ></div>
-              </div>
-            </div>
-            <div class="equipment-item">
-              <span class="equipment-label">头盔:</span>
-              <div class="equipment-slots">
-                <div
-                  v-for="(item, idx) in Object.values(
-                    Object.values(heroModealTemp.equipment)[2]?.quenches || {},
-                  )"
-                  :key="idx"
-                  class="equipment-slot"
-                  :class="{ 'red-slot': item.colorId === 6 }"
-                ></div>
-              </div>
-            </div>
-            <div class="equipment-item">
-              <span class="equipment-label">坐骑:</span>
-              <div class="equipment-slots">
-                <div
-                  v-for="(item, idx) in Object.values(
-                    Object.values(heroModealTemp.equipment)[3]?.quenches || {},
-                  )"
-                  :key="idx"
-                  class="equipment-slot"
-                  :class="{ 'red-slot': item.colorId === 6 }"
-                ></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <template #footer>
-        <n-button @click="showHeroModal = false">关闭</n-button>
-      </template>
-    </NModal>
+    <RankHeroModal v-model="selectedHero" />
   </div>
 </template>
 
 <script setup>
-import { Copy, DocumentText, Refresh } from "@vicons/ionicons5";
+import { Copy, Refresh } from "@vicons/ionicons5";
 
-import html2canvas from "html2canvas";
 import {
   NAvatar,
   NCheckbox,
@@ -717,16 +429,17 @@ import {
   NModal,
   useMessage,
 } from "naive-ui";
-import { computed, onMounted, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
+import ClubRankTable from "@/components/rank/ClubRankTable.vue";
+import RankHeroModal from "@/components/rank/RankHeroModal.vue";
+import { getHeroInfo } from "@/components/rank/rankHeroView.js";
+import { formatPower, goldExportRows } from "@/components/rank/rankListView.js";
 import { useTokenStore } from "@/stores/tokenStore";
 import { formatTimestamp1, getLastSaturday } from "@/utils/clubBattleUtils";
+import { allianceincludes } from "@/utils/clubWarrankUtils";
 import { isSameGameValue } from "@/utils/gameValue.js";
-import {
-  allianceincludes,
-  formatWarrankRecordsForExport,
-} from "@/utils/goldWarrankUtils";
-import { HERO_DICT, HeroFillInfo, legacycolor } from "@/utils/HeroList";
-import { downloadCanvasAsImage } from "@/utils/imageExport";
+import { formatWarrankRecordsForExport } from "@/utils/goldWarrankUtils";
+import { HeroFillInfo, legacycolor } from "@/utils/HeroList";
 
 defineProps({
   visible: {
@@ -739,21 +452,18 @@ defineProps({
   },
 });
 
-const exportmethod = ref([""]);
+const exportmethod = ref([]);
 const exportBatchSize = ref(60);
-const exportDom = ref(null);
+const rankTable = ref(null);
 const message = useMessage();
 const tokenStore = useTokenStore();
 
 const loading1 = ref(false);
 const battleRecords1 = ref(null);
 const selectedGroup = ref("gold1");
+const loadedStartRank = ref(1);
 
-const queryDate = ref("");
 const inputDate1 = ref(getLastSaturday());
-
-// 新增联盟筛选功能
-const activeAlliance = ref("all");
 
 // 新增查询对手相关状态
 const queryLoading = ref(false);
@@ -798,10 +508,7 @@ const dieStats = reactive({
   enemyDieHeroGameCount: 0,
 });
 
-// 武将详情模态框状态
-const showHeroModal = ref(false);
-// 选中的武将信息
-const heroModealTemp = ref(null);
+const selectedHero = ref(null);
 
 const ProcessingstartRank = (selectgroup) => {
   switch (selectgroup) {
@@ -835,107 +542,6 @@ const ProcessingendRank = (selectgroup) => {
     default:
       return 100;
   }
-};
-
-// 选择武将信息，显示详情模态框
-const selectHeroInfo = (heroInfo) => {
-  showHeroModal.value = true;
-  heroModealTemp.value = heroInfo;
-};
-
-// 获取装备信息红数和孔数
-const getEquipment = (equipment) => {
-  let redCount = 0;
-  let holeCount = 0;
-  //遍历4件装备
-  Object.values(equipment).forEach((equ) => {
-    //遍历每件装备的属性
-    Object.values(equ.quenches).forEach((item) => {
-      holeCount++;
-      if (isSameGameValue(item.colorId, 6)) {
-        redCount++;
-      }
-    });
-  });
-  return { redCount, holeCount };
-};
-
-// 提取英雄信息
-const getHeroInfo = (heroObj) => {
-  //统计总红数
-  let redCount = 0;
-  let holeCount = 0;
-  let heroList = [];
-
-  try {
-    // 检查英雄数据结构，确保可以遍历
-    let heroesToProcess = [];
-
-    if (Array.isArray(heroObj)) {
-      // 如果是数组，直接使用
-      heroesToProcess = heroObj;
-    } else if (typeof heroObj === "object" && heroObj !== null) {
-      // 如果是对象，转换为数组
-      heroesToProcess = Object.values(heroObj);
-    } else {
-      console.error("英雄数据格式错误:", typeof heroObj);
-      return { redCount, holeCount, heroList };
-    }
-
-    console.log("待处理的英雄数量:", heroesToProcess.length);
-
-    heroesToProcess.forEach((hero, index) => {
-      console.log(`处理第 ${index + 1} 个英雄:`, hero);
-
-      // 跳过无效英雄数据
-      if (!hero) return;
-
-      const heroInfo = HERO_DICT[hero.heroId] || {};
-      const equipmentInfo = hero.equipment
-        ? getEquipment(hero.equipment)
-        : { redCount: 0, holeCount: 0 };
-
-      // 检查英雄基本信息
-      const heroId = hero.heroId || `unknown_${index}`;
-      const heroName = hero.heroName || heroInfo.name || `未知武将_${index}`;
-
-      const tempObj = {
-        heroId, //英雄ID
-        artifactId: hero.artifactId || "", //英雄装备ID，用于匹配鱼灵信息
-        power: hero.power || 0, //英雄战力
-        star: hero.star || 0, //英雄星级
-        equipment: hero.equipment, //英雄具体孔数和红数
-        heroName, //英雄姓名
-        heroAvate: hero.heroAvate || heroInfo.avatar || "",
-        level: hero.level || 0, //英雄等级
-        hole: equipmentInfo.holeCount, //英雄开孔数量
-        red: equipmentInfo.redCount, //英雄红数
-        HolyBeast: hero.hB?.active === true, //激活四圣
-        HBlevel: hero.hB?.order || 0, //四圣等级
-        // 添加英雄详情信息
-        skillList: hero.skillList || [],
-        attributeList: hero.attributeList || [],
-        battleTeamSlot: hero.battleTeamSlot, //阵容站位
-      };
-
-      // 只添加有效的英雄
-      if (heroId && heroName) {
-        redCount += tempObj.red;
-        holeCount += tempObj.hole;
-        heroList.push(tempObj);
-        console.log(
-          `添加英雄: ${tempObj.heroName}, 战力: ${tempObj.power}, 红数: ${tempObj.red}, 开孔数: ${tempObj.hole}`,
-        );
-      }
-    });
-
-    console.log("处理完成的英雄列表:", heroList);
-  } catch (error) {
-    console.error("处理英雄信息时发生错误:", error);
-    heroList = [];
-  }
-  heroList.sort((a, b) => a.battleTeamSlot - b.battleTeamSlot);
-  return { redCount, holeCount, heroList };
 };
 
 // 新增查询对手信息功能
@@ -1306,81 +912,6 @@ const handleDuel = async () => {
   }
 };
 
-// 联盟筛选计算属性
-const filteredLegionList = computed(() => {
-  if (!battleRecords1.value?.legionRankList) {
-    return [];
-  }
-
-  if (activeAlliance.value === "all") {
-    return battleRecords1.value.legionRankList;
-  }
-
-  return battleRecords1.value.legionRankList.filter((member) => {
-    const memberAlliance = allianceincludes(member.announcement);
-    if (activeAlliance.value === "空白") {
-      return (
-        !member.announcement ||
-        member.announcement === 0 ||
-        member.announcement === "0"
-      );
-    }
-    return memberAlliance === activeAlliance.value;
-  });
-});
-
-// 格式化战力
-const formatPower = (power) => {
-  if (!power) return "0";
-  if (power >= 100000000) {
-    return `${(power / 100000000).toFixed(2)}亿`;
-  }
-  if (power >= 10000) {
-    return `${(power / 10000).toFixed(2)}万`;
-  }
-  return power.toString();
-};
-
-const formatScore = (Score) => {
-  return Score ? Score.toFixed(0).toString() : "0";
-};
-
-// 处理图片加载错误
-const handleImageError = (event) => {
-  event.target.style.display = "none";
-};
-
-// 联盟样式类
-const getAllianceClass = (alliance) => {
-  switch (alliance) {
-    case "大联盟":
-      return "alliance-large";
-    case "梦盟":
-      return "alliance-dream";
-    case "正义联盟":
-      return "alliance-xin-justice";
-    case "龙盟":
-      return "alliance-dragon";
-    case "曦盟":
-      return "alliance-xi";
-    case "未知联盟":
-      return "alliance-unknown";
-    default:
-      return "alliance-other";
-  }
-};
-
-// 红淬样式类
-const getRedQuenchClass = (redQuench) => {
-  if (redQuench >= 60) {
-    return "redquench-high";
-  } else if (redQuench >= 50) {
-    return "redquench-medium";
-  } else {
-    return "redquench-low";
-  }
-};
-
 // 查询战绩
 const fetchBattleRecords1 = async () => {
   if (!tokenStore.selectedToken) {
@@ -1397,6 +928,8 @@ const fetchBattleRecords1 = async () => {
     return;
   }
 
+  // 当前展示的名次跟随已查询的区间，切换选项不能重排旧数据。
+  const requestedStartRank = ProcessingstartRank(selectedGroup.value);
   loading1.value = true;
   try {
     const result = await tokenStore.sendMessageWithPromise(
@@ -1420,6 +953,7 @@ const fetchBattleRecords1 = async () => {
       tokenId,
     );
 
+    loadedStartRank.value = requestedStartRank;
     battleRecords1.value = {
       ...result,
       legionRankList: sortedLegionList,
@@ -1650,8 +1184,8 @@ const handleExport1 = async () => {
       prepareMsg.destroy(); // 销毁准备导出的提示
 
       formatWarrankRecordsForExport(
-        allData,
-        queryDate.value || formatTimestamp1(new Date()),
+        goldExportRows(allData),
+        formatTimestamp1(new Date()),
       );
       message.success("表格导出成功");
     }
@@ -1660,8 +1194,8 @@ const handleExport1 = async () => {
       if (!battleRecords1.value || !battleRecords1.value.legionRankList) {
         message.warning("当前没有可导出的图片数据");
       } else {
-        exportToImage();
-        message.success("图片导出成功");
+        const date = inputDate1.value.replace("/", "年").replace("/", "月");
+        await rankTable.value?.exportImage(`${date}日黄金积分俱乐部信息.png`);
       }
     }
   } catch (error) {
@@ -1671,62 +1205,10 @@ const handleExport1 = async () => {
   }
 };
 
-const exportToImage = async () => {
-  // 校验：确保DOM已正确绑定
-  if (!exportDom.value) {
-    // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
-    alert("未找到要导出的DOM元素");
-    return;
-  }
-
-  try {
-    // 保存原始样式
-
-    // 临时调整表格容器高度，确保所有内容可见
-    exportDom.value.style.height = "auto";
-    exportDom.value.style.overflow = "visible";
-
-    // 等待DOM更新
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    // 5. 用html2canvas渲染DOM为Canvas
-    const canvas = await html2canvas(exportDom.value, {
-      scale: 2, // 放大2倍，解决图片模糊问题
-      useCORS: true, // 允许跨域图片（若DOM内有远程图片，需开启）
-      backgroundColor: "#ffffff", // 避免透明背景（默认透明）
-      logging: false, // 关闭控制台日志
-      height: exportDom.value.scrollHeight, // 确保捕获完整高度
-      width: exportDom.value.scrollWidth, // 确保捕获完整宽度
-      windowWidth: exportDom.value.scrollWidth, // 设置窗口宽度
-      windowHeight: exportDom.value.scrollHeight, // 设置窗口高度
-      allowTaint: true, // 允许跨域图片污染画布
-    });
-
-    // 6. Canvas转图片链接并下载
-    const filename = `${inputDate1.value
-      .replace("/", "年")
-      .replace("/", "月")}日黄金积分俱乐部信息.png`;
-    downloadCanvasAsImage(canvas, filename);
-  } catch (err) {
-    console.error("DOM转图片失败：", err);
-    // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
-    alert("导出图片失败，请重试");
-  } finally {
-    // 恢复原始样式
-    exportDom.value.style.height = originalHeight;
-    exportDom.value.style.overflow = originalOverflow;
-  }
-};
-
-// 关闭弹窗
-
 // 暴露方法给父组件
 defineExpose({
   fetchBattleRecords1,
 });
-
-// Inline 模式：挂载后自动拉取
-onMounted(() => {});
 </script>
 
 <style scoped lang="scss">
@@ -1882,161 +1364,6 @@ onMounted(() => {});
   padding: 12px 20px;
   background: var(--bg-secondary);
   border-top: 1px solid var(--border-light);
-}
-
-/* 武将详情模态框样式 */
-.hero-detail-modal {
-  .hero-modal-content {
-    padding: 20px 0;
-  }
-
-  .hero-modal-header {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    margin-bottom: 20px;
-  }
-
-  .hero-modal-avatar {
-    width: 100px;
-    height: 100px;
-    border-radius: 50%;
-    background: var(--bg-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    border: 2px solid var(--border-light);
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .hero-placeholder {
-      font-size: 36px;
-      font-weight: var(--font-weight-bold);
-      color: var(--text-secondary);
-    }
-  }
-
-  .hero-modal-basic {
-    flex: 1;
-  }
-
-  .hero-modal-name {
-    margin: 0 0 10px 0;
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-bold);
-  }
-
-  .hero-modal-stats {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    font-size: var(--font-size-sm);
-    color: var(--text-secondary);
-
-    .stat-item {
-      padding: 4px 8px;
-      background: var(--bg-secondary);
-      border-radius: var(--border-radius-sm);
-      border: 1px solid var(--border-light);
-    }
-  }
-
-  .hero-modal-details {
-    margin-bottom: 20px;
-
-    :deep(.n-descriptions) {
-      font-size: var(--font-size-sm);
-
-      .n-descriptions-item-label {
-        font-weight: var(--font-weight-medium);
-        color: var(--text-primary);
-      }
-
-      .n-descriptions-item-content {
-        color: var(--text-secondary);
-      }
-    }
-  }
-
-  .hero-modal-equipment {
-    margin-top: 20px;
-  }
-
-  .section-title {
-    margin: 0 0 15px 0;
-    font-size: var(--font-size-base);
-    font-weight: var(--font-weight-bold);
-  }
-
-  .equipment-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 15px;
-  }
-
-  .equipment-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .equipment-label {
-    font-size: var(--font-size-sm);
-    color: var(--text-primary);
-    font-weight: var(--font-weight-medium);
-    width: 60px;
-  }
-
-  .equipment-slots {
-    display: flex;
-    gap: 6px;
-  }
-
-  .equipment-slot {
-    width: 20px;
-    height: 20px;
-    border: 1px solid var(--border-light);
-    border-radius: var(--border-radius-sm);
-    background: var(--bg-secondary);
-  }
-
-  .equipment-slot.red-slot {
-    background: var(--error-color);
-    border-color: var(--error-color);
-  }
-
-  /* 鱼灵洗练颜色块 */
-  .ModalEquipment {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    margin-right: 4px;
-    display: inline-block;
-    vertical-align: middle;
-  }
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-  .hero-detail-modal {
-    :deep(.n-modal-content) {
-      padding: 0 !important;
-    }
-
-    .hero-modal-header {
-      flex-direction: column;
-      text-align: center;
-    }
-
-    .equipment-grid {
-      grid-template-columns: 1fr;
-    }
-  }
 }
 
 /* 切磋结果显示样式 */
@@ -2302,7 +1629,6 @@ onMounted(() => {});
 }
 
 // 主容器样式
-// 主容器样式
 .club-warrank-container {
   width: 100%;
   height: 100%;
@@ -2424,15 +1750,6 @@ onMounted(() => {});
     align-items: center;
     gap: var(--spacing-sm);
 
-    :deep(.n-date-picker) {
-      font-size: var(--font-size-sm);
-      width: 200px;
-
-      .n-input-wrapper {
-        font-size: var(--font-size-sm);
-      }
-    }
-
     .action-btn {
       font-size: var(--font-size-sm);
       padding: 6px 12px;
@@ -2451,710 +1768,11 @@ onMounted(() => {});
 
       &.export-btn {
         background: var(--primary-color);
-        color: white;
+        color: var(--bg-primary);
 
         &:hover {
           background: var(--primary-color-hover);
         }
-      }
-
-      &.sort-btn {
-        background: var(--info-color-light);
-        color: var(--info-color);
-        border: 1px solid var(--info-color);
-
-        &:hover {
-          background: var(--info-color-hover);
-          color: white;
-        }
-      }
-    }
-  }
-}
-
-// 公告区域
-.announcement-section {
-  background: linear-gradient(
-    135deg,
-    var(--primary-color-light) 0%,
-    var(--primary-color) 100%
-  );
-  padding: var(--spacing-md);
-  margin-bottom: var(--spacing-sm);
-  border-radius: var(--border-radius-md);
-  box-shadow: var(--shadow-sm);
-  flex-shrink: 0;
-
-  .announcement-content {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    .announcement-text {
-      color: white;
-      font-size: var(--font-size-sm);
-      font-weight: var(--font-weight-medium);
-      text-align: center;
-      line-height: 1.5;
-      max-width: 800px;
-    }
-  }
-}
-
-// 联盟分类标签栏
-.alliance-tabs-section {
-  display: flex;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: var(--spacing-xs);
-  gap: var(--spacing-xs);
-  flex-shrink: 0;
-
-  .alliance-tab {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-sm) var(--spacing-md);
-    border-radius: var(--border-radius-md);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    color: white;
-    cursor: pointer;
-    transition: all var(--transition-fast);
-    background: rgba(255, 255, 255, 0.15);
-    border: 1px solid transparent;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.25);
-      transform: translateY(-1px);
-    }
-
-    &.active {
-      background: white;
-      color: var(--primary-color);
-      box-shadow: var(--shadow-medium);
-      transform: translateY(-2px);
-    }
-
-    &.all {
-      background: rgba(255, 255, 255, 0.2);
-
-      &:hover {
-        background: rgba(255, 255, 255, 0.3);
-      }
-
-      &.active {
-        background: white;
-        color: var(--primary-color);
-      }
-    }
-
-    .tab-text {
-      font-size: var(--font-size-sm);
-    }
-
-    .tab-count {
-      font-size: var(--font-size-xs);
-      background: rgba(255, 255, 255, 0.3);
-      padding: 2px 6px;
-      border-radius: 10px;
-      font-weight: var(--font-weight-bold);
-
-      .alliance-tab.active & {
-        background: var(--primary-color);
-        color: white;
-      }
-    }
-  }
-}
-
-// 表格内容区
-.table-content {
-  flex: 1;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-primary);
-  height: calc(100% - 200px);
-
-  // 加载状态
-  .loading-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    background: var(--bg-primary);
-    height: 100%;
-
-    :deep(.n-spin) {
-      font-size: var(--font-size-lg);
-
-      .n-spin-description {
-        font-size: var(--font-size-sm);
-        color: var(--text-secondary);
-      }
-    }
-  }
-
-  // 空状态
-  .empty-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    background: var(--bg-primary);
-    height: 100%;
-
-    :deep(.n-empty) {
-      font-size: var(--font-size-sm);
-
-      .n-empty-description {
-        color: var(--text-secondary);
-      }
-    }
-  }
-
-  // 表格容器
-  .table-container {
-    flex: 1;
-    overflow: auto;
-    background: var(--bg-primary);
-    height: 100%;
-
-    // 滚动条样式
-    ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
-    }
-
-    ::-webkit-scrollbar-track {
-      background: var(--bg-secondary);
-      border-radius: var(--border-radius-sm);
-    }
-
-    ::-webkit-scrollbar-thumb {
-      background: var(--border-medium);
-      border-radius: var(--border-radius-sm);
-
-      &:hover {
-        background: var(--border-dark);
-      }
-    }
-
-    // 表格标题行
-    .table-header {
-      display: flex;
-      background: linear-gradient(
-        180deg,
-        var(--bg-secondary) 0%,
-        var(--bg-primary) 100%
-      );
-      border-bottom: 2px solid var(--border-medium);
-      font-weight: var(--font-weight-bold);
-      color: var(--text-primary);
-      font-size: var(--font-size-sm);
-      padding: var(--spacing-xs) var(--spacing-sm);
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-
-      // 确保所有标题头居中对齐
-      .table-cell {
-        justify-content: center;
-      }
-    }
-
-    // 表格数据行
-    .table-row {
-      display: flex;
-      align-items: center;
-      padding: var(--spacing-xs) var(--spacing-sm);
-      border-bottom: 1px solid var(--border-light);
-      transition: all var(--transition-fast);
-      background: var(--bg-primary);
-
-      &:hover {
-        background: var(--bg-secondary);
-        transform: translateX(2px);
-        box-shadow: inset 3px 0 0 var(--primary-color);
-      }
-
-      &:last-child {
-        border-bottom: none;
-      }
-
-      // 联盟样式类
-      &.alliance-large {
-        .alliance-tag {
-          background: var(--primary-color);
-        }
-      }
-
-      &.alliance-dream {
-        .alliance-tag {
-          background: var(--success-color);
-        }
-      }
-
-      &.alliance-xin-justice {
-        .alliance-tag {
-          background: var(--info-color);
-        }
-      }
-
-      &.alliance-dragon {
-        .alliance-tag {
-          background: var(--error-color);
-        }
-      }
-
-      &.alliance-xi {
-        .alliance-tag {
-          background: #9c27b0;
-        }
-      }
-
-      &.alliance-unknown {
-        .alliance-tag {
-          background: var(--warning-color);
-        }
-      }
-
-      &.alliance-other {
-        .alliance-tag {
-          background: var(--text-secondary);
-        }
-      }
-    }
-
-    // 表格单元格
-    .table-cell {
-      display: flex;
-      align-items: center;
-      padding: 0 var(--spacing-xs);
-      font-size: var(--font-size-sm);
-      color: var(--text-primary);
-
-      // 单元格宽度分配
-      &.rank {
-        width: 90px;
-        min-width: 90px;
-        justify-content: center;
-        font-weight: var(--font-weight-bold);
-        color: var(--text-primary);
-        padding: 4px 8px;
-
-        .rank-container {
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 100%;
-          height: 100%;
-          padding: 4px 0;
-        }
-
-        .rank-medal {
-          position: relative;
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-weight: bold;
-          font-size: var(--font-size-base);
-          color: white;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-          margin: 0 6px;
-
-          &::before {
-            content: attr(data-rank);
-          }
-
-          &.gold {
-            background: linear-gradient(135deg, #ffd700 0%, #ffa500 100%);
-
-            &::before {
-              content: "1";
-            }
-          }
-
-          &.silver {
-            background: linear-gradient(135deg, #c0c0c0 0%, #a9a9a9 100%);
-
-            &::before {
-              content: "2";
-            }
-          }
-
-          &.bronze {
-            background: linear-gradient(135deg, #cd7f32 0%, #b87333 100%);
-
-            &::before {
-              content: "3";
-            }
-          }
-        }
-
-        .rank-number {
-          font-size: var(--font-size-base);
-          font-weight: var(--font-weight-bold);
-          color: var(--text-primary);
-          margin: 0 6px;
-        }
-      }
-
-      &.alliance {
-        width: 80px;
-        min-width: 80px;
-
-        .alliance-tag {
-          display: inline-block;
-          padding: 3px 8px;
-          border-radius: var(--border-radius-full);
-          font-size: var(--font-size-xs);
-          font-weight: var(--font-weight-bold);
-          color: white;
-          text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-          transition: all var(--transition-fast);
-
-          &:hover {
-            transform: scale(1.05);
-            box-shadow: var(--shadow-medium);
-          }
-        }
-      }
-
-      &.avatar {
-        width: 50px;
-        min-width: 50px;
-        justify-content: center;
-
-        .member-avatar {
-          width: 32px;
-          height: 32px;
-          border-radius: 50%;
-          object-fit: cover;
-          border: 2px solid var(--border-light);
-          transition: all var(--transition-fast);
-
-          &:hover {
-            transform: scale(1.2);
-            box-shadow: var(--shadow-medium);
-            border-color: var(--primary-color);
-          }
-        }
-
-        .member-avatar-placeholder {
-          width: 32px;
-          height: 32px;
-          border-radius: 50%;
-          background: linear-gradient(
-            135deg,
-            var(--primary-color) 0%,
-            var(--primary-color-light) 100%
-          );
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: var(--font-size-md);
-          font-weight: var(--font-weight-bold);
-          border: 2px solid var(--border-light);
-        }
-      }
-
-      &.name {
-        width: 120px;
-        min-width: 120px;
-        font-weight: var(--font-weight-bold);
-        color: var(--text-primary);
-        font-size: var(--font-size-base);
-      }
-
-      &.score {
-        width: 80px;
-        min-width: 80px;
-        justify-content: center;
-        color: var(--warning-color);
-        font-weight: var(--font-weight-bold);
-        font-size: var(--font-size-base);
-        text-align: center;
-      }
-
-      &.red-quench {
-        width: 80px;
-        min-width: 80px;
-        justify-content: center;
-        font-weight: var(--font-weight-bold);
-        text-align: center;
-
-        &::before {
-          content: "";
-          display: inline-block;
-          width: 12px;
-          height: 12px;
-          background: var(--error-color);
-          border-radius: 50%;
-          margin-right: 4px;
-          vertical-align: middle;
-        }
-      }
-
-      &.first-3 {
-        width: 350px;
-        min-width: 405px;
-
-        .hero-avatars {
-          display: flex;
-          gap: var(--spacing-xs);
-          align-items: center;
-          justify-content: flex-start;
-          width: 100%;
-          flex-wrap: nowrap;
-          padding: var(--spacing-xs) 0;
-          overflow: hidden;
-        }
-
-        .hero-card {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: calc(var(--spacing-xs) / 2);
-          padding: calc(var(--spacing-xs) / 2);
-          background: var(--bg-secondary);
-          border-radius: var(--border-radius-sm);
-          border: 1px solid var(--border-light);
-          transition: all var(--transition-fast);
-          min-width: 120px;
-          flex: 1;
-          max-width: 130px;
-          cursor: pointer;
-
-          &:hover {
-            background: var(--bg-primary);
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-medium);
-            border-color: var(--primary-color);
-          }
-
-          &:active {
-            transform: translateY(0);
-            box-shadow: var(--shadow-sm);
-          }
-        }
-
-        /* 覆盖全局hero-stats span样式，确保战力和红数正常显示 */
-        .hero-stats span {
-          padding: 0;
-          background: none;
-          border: none;
-          border-radius: 0;
-        }
-
-        .hero-avatar-container {
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 100%;
-          cursor: pointer;
-        }
-
-        .hero-avatar {
-          width: 50px;
-          height: 50px;
-          border-radius: 50%;
-          object-fit: cover;
-          border: 2px solid var(--border-light);
-          transition: all var(--transition-fast);
-          cursor: pointer;
-
-          &:hover {
-            transform: scale(1.1);
-            border-color: var(--primary-color);
-          }
-
-          &:active {
-            transform: scale(0.95);
-          }
-        }
-
-        .hero-avatar-placeholder {
-          width: 40px;
-          height: 40px;
-          border-radius: 50%;
-          background: linear-gradient(
-            135deg,
-            var(--primary-color) 0%,
-            var(--primary-color-light) 100%
-          );
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: var(--font-size-sm);
-          font-weight: var(--font-weight-bold);
-          border: 2px solid var(--border-light);
-          cursor: pointer;
-          transition: all var(--transition-fast);
-
-          &:hover {
-            transform: scale(1.1);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-          }
-
-          &:active {
-            transform: scale(0.95);
-          }
-        }
-
-        .hero-holy-beast {
-          position: absolute;
-          right: -5px;
-          bottom: -5px;
-          display: flex;
-          align-items: center;
-          gap: 2px;
-          background: linear-gradient(135deg, #ff6b6b, #ee5a24);
-          color: white;
-          padding: 2px 6px;
-          border-radius: var(--border-radius-full);
-          font-size: var(--font-size-xs);
-          font-weight: var(--font-weight-bold);
-          box-shadow: var(--shadow-sm);
-          border: 2px solid var(--bg-primary);
-          z-index: 10;
-
-          .holy-beast-icon {
-            font-size: var(--font-size-sm);
-          }
-
-          .holy-beast-count {
-            font-size: var(--font-size-xs);
-          }
-        }
-
-        .hero-info {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 2px;
-          width: 100%;
-        }
-
-        .hero-name {
-          font-size: var(--font-size-xs);
-          font-weight: var(--font-weight-medium);
-          color: var(--text-primary);
-          text-align: center;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          width: 100%;
-        }
-
-        .hero-stats {
-          display: flex;
-          flex-direction: row;
-          align-items: center;
-          justify-content: center;
-          gap: var(--spacing-xs);
-          font-size: var(--font-size-xs);
-        }
-
-        .hero-power,
-        .hero-redquench {
-          display: inline-block;
-        }
-
-        .hero-power {
-          color: var(--text-primary);
-          font-weight: var(--font-weight-medium);
-        }
-
-        .hero-redquench {
-          font-weight: var(--font-weight-bold);
-          padding: 1px 6px;
-          border-radius: var(--border-radius-full);
-
-          &.redquench-high {
-            color: var(--error-color);
-            background: rgba(var(--error-color-rgb), 0.1);
-          }
-
-          &.redquench-medium {
-            color: var(--warning-color);
-            background: rgba(var(--warning-color-rgb), 0.1);
-          }
-
-          &.redquench-low {
-            color: var(--success-color);
-            background: rgba(var(--success-color-rgb), 0.1);
-          }
-        }
-      }
-
-      &.power {
-        width: 100px;
-        min-width: 100px;
-        justify-content: center;
-        font-weight: var(--font-weight-bold);
-        color: var(--primary-color);
-        font-size: var(--font-size-base);
-        text-align: center;
-      }
-
-      &.level {
-        width: 70px;
-        min-width: 70px;
-        justify-content: center;
-
-        &::before {
-          content: "Lv.";
-          font-size: var(--font-size-xs);
-          color: var(--text-secondary);
-          margin-right: 2px;
-        }
-
-        span {
-          display: inline-block;
-          padding: 2px 8px;
-          background: linear-gradient(
-            135deg,
-            var(--primary-color-light) 0%,
-            var(--primary-color) 100%
-          );
-          color: white;
-          border-radius: var(--border-radius-full);
-          font-weight: var(--font-weight-bold);
-          font-size: var(--font-size-sm);
-        }
-      }
-
-      &.server {
-        width: 80px;
-        min-width: 80px;
-        justify-content: center;
-        color: var(--text-secondary);
-        font-size: var(--font-size-sm);
-        text-align: center;
-      }
-
-      &.announcement {
-        flex: 1;
-        min-width: 150px;
-        color: var(--text-secondary);
-        white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
-        font-size: var(--font-size-xs);
-        line-height: 1.4;
-        min-height: 24px;
-        word-break: break-all;
       }
     }
   }
@@ -3202,103 +1820,6 @@ onMounted(() => {});
       gap: var(--spacing-sm);
     }
   }
-
-  .alliance-tabs-section {
-    overflow-x: auto;
-    justify-content: flex-start;
-
-    .alliance-tab {
-      flex: 0 0 auto;
-      white-space: nowrap;
-    }
-  }
-
-  .table-container {
-    font-size: var(--font-size-xs);
-
-    .table-header {
-      padding: var(--spacing-xs) var(--spacing-sm);
-    }
-
-    .table-row {
-      padding: var(--spacing-xs) var(--spacing-sm);
-    }
-
-    .table-cell {
-      padding: 0 var(--spacing-xs);
-      font-size: var(--font-size-xs);
-
-      &.rank {
-        width: 50px;
-        min-width: 50px;
-      }
-
-      &.alliance {
-        width: 100px;
-        min-width: 100px;
-      }
-
-      &.avatar {
-        width: 50px;
-        min-width: 50px;
-
-        .member-avatar,
-        .member-avatar-placeholder {
-          width: 32px;
-          height: 32px;
-        }
-      }
-
-      &.name {
-        width: 120px;
-        min-width: 120px;
-      }
-
-      &.score,
-      &.red-quench {
-        width: 80px;
-        min-width: 80px;
-      }
-
-      &.first-3 {
-        width: 350px;
-        min-width: 350px;
-
-        .hero-card {
-          min-width: 80px;
-
-          .hero-avatar,
-          .hero-avatar-placeholder {
-            width: 40px;
-            height: 40px;
-          }
-
-          .hero-name {
-            font-size: var(--font-size-xs);
-          }
-
-          .hero-stats {
-            font-size: var(--font-size-xs);
-          }
-        }
-      }
-
-      &.power {
-        width: 100px;
-        min-width: 100px;
-      }
-
-      &.level,
-      &.server {
-        width: 70px;
-        min-width: 70px;
-      }
-
-      &.announcement {
-        min-width: 150px;
-      }
-    }
-  }
 }
 
 @media (max-width: 768px) {
@@ -3312,14 +1833,6 @@ onMounted(() => {});
 
   .function-section {
     padding: var(--spacing-xs) var(--spacing-md);
-  }
-
-  .alliance-tabs-section {
-    padding: var(--spacing-xs) var(--spacing-xs);
-  }
-
-  :deep(.n-date-picker) {
-    width: 180px !important;
   }
 }
 </style>

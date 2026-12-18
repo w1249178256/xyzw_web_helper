@@ -21,6 +21,7 @@
               <n-button
                 type="primary"
                 :loading="backingUp"
+                :disabled="restoring"
                 @click="handleBackup"
               >
                 备份
@@ -37,10 +38,13 @@
             <div class="backup-action">
               <n-upload
                 :show-file-list="false"
+                :disabled="backingUp || restoring"
                 accept=".json"
                 :custom-request="handleRestoreFile"
               >
-                <n-button type="info" :loading="restoring">恢复</n-button>
+                <n-button type="info" :loading="restoring" :disabled="backingUp"
+                  >恢复</n-button
+                >
               </n-upload>
             </div>
           </div>
@@ -51,28 +55,28 @@
 </template>
 
 <script setup>
-import { useDialog, useMessage } from "naive-ui";
+import { useMessage } from "naive-ui";
 import { ref } from "vue";
-import { useGameRolesStore } from "@/stores/gameRoles";
-import { useLocalTokenStore } from "@/stores/localTokenManager";
-import {
-  collectFullBackup,
-  downloadBackupFile,
-  restoreFullBackup,
-  validateBackup,
-} from "@/utils/fullBackup";
-
+import { onBeforeRouteLeave } from "vue-router";
+import { useBackupRestore } from "@/composables/useBackupRestore";
+import { collectFullBackup, downloadBackupFile } from "@/utils/fullBackup";
 const message = useMessage();
-const dialog = useDialog();
-const gameRolesStore = useGameRolesStore();
-const localTokenStore = useLocalTokenStore();
-
 const backingUp = ref(false);
-const restoring = ref(false);
+const { restoring, handleRestoreFile } = useBackupRestore({
+  blocked: () => backingUp.value,
+});
+
+onBeforeRouteLeave(() => {
+  if (restoring.value) {
+    message.warning("请先完成或取消恢复，再离开此页面");
+    return false;
+  }
+});
 
 // Export the full backup (localStorage config + IndexedDB incl. BIN data)
 // and trigger a file download.
 const handleBackup = async () => {
+  if (backingUp.value || restoring.value) return;
   backingUp.value = true;
   try {
     const backup = await collectFullBackup();
@@ -88,66 +92,6 @@ const handleBackup = async () => {
     message.error(`备份失败：${error.message}`);
   } finally {
     backingUp.value = false;
-  }
-};
-
-// Refresh in-memory stores after a restore so the UI reflects the new data.
-const reloadAllStores = async () => {
-  await localTokenStore.initTokenManager();
-  await gameRolesStore.fetchGameRoles();
-};
-
-// Read the picked file, validate it, then ask the user for the restore mode.
-const handleRestoreFile = ({ file }) => {
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    let data;
-    try {
-      data = JSON.parse(e.target.result);
-    } catch (error) {
-      message.error("备份文件解析失败，请确认文件未损坏");
-      return;
-    }
-
-    const invalid = validateBackup(data);
-    if (invalid) {
-      message.error(invalid);
-      return;
-    }
-
-    dialog.warning({
-      title: "恢复备份",
-      content:
-        "覆盖模式会先清空当前浏览器里的所有账号与配置，再写入备份数据；合并模式只补充本地不存在的条目。请选择恢复方式：",
-      positiveText: "覆盖",
-      negativeText: "合并",
-      onPositiveClick: () => runRestore(data, "replace"),
-      onNegativeClick: () => runRestore(data, "merge"),
-    });
-  };
-  reader.readAsText(file.file);
-};
-
-// Execute the restore and reload the page so every store re-reads fresh data.
-const runRestore = async (data, mode) => {
-  restoring.value = true;
-  try {
-    const result = await restoreFullBackup(data, mode);
-    const idbSummary = Object.entries(result.indexedDB)
-      .map(([name, count]) => `${name} ${count} 条`)
-      .join("，");
-    await reloadAllStores();
-    message.success(
-      `恢复完成：localStorage ${result.localStorageKeys} 项${
-        idbSummary ? `，IndexedDB ${idbSummary}` : ""
-      }。页面将刷新以生效`,
-    );
-    window.setTimeout(() => window.location.reload(), 800);
-  } catch (error) {
-    console.error("恢复失败:", error);
-    message.error(`恢复失败：${error.message}`);
-  } finally {
-    restoring.value = false;
   }
 };
 </script>

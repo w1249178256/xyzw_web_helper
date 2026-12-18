@@ -1,10 +1,14 @@
 // 颜色变量
 :root {
   // 主题色
-  --primary-color: #667eea;
-  --primary-color-hover: #5a67d8;
-  --primary-color-light: #e6f7ff;
+  --primary-color: #405ad6;
+  --primary-color-hover: #3048c0;
+  --primary-color-light: #edf1ff;
 
+  --bg-color: var(--bg-primary);
+  --text-color: var(--text-primary);
+  --border-color: var(--border-light);
+  --app-background: var(--bg-secondary);
   // 辅助色
   --secondary-color: #764ba2;
   --success-color: #18a058;
@@ -13,19 +17,19 @@
   --info-color: #2080f0;
 
   // 中性色
-  --text-primary: #333333;
-  --text-secondary: #666666;
-  --text-tertiary: #999999;
+  --text-primary: #18233d;
+  --text-secondary: #59667e;
+  --text-tertiary: #69768c;
   --text-disabled: #cccccc;
 
   // 背景色
   --bg-primary: #ffffff;
-  --bg-secondary: #f5f7fa;
+  --bg-secondary: #f5f7fc;
   --bg-tertiary: #f0f2f5;
   --bg-overlay: rgba(0, 0, 0, 0.5);
 
   // 边框色
-  --border-light: #e5e7eb;
+  --border-light: #e1e6f0;
   --border-medium: #d1d5db;
   --border-dark: #9ca3af;
 
@@ -86,17 +90,20 @@
 
 // 暗色主题
 [data-theme="dark"] {
+  --primary-color: #a5b4ff;
+  --primary-color-hover: #c7d2fe;
+  --primary-color-light: #293458;
   --text-primary: #ffffff;
   --text-secondary: #d1d5db;
   --text-tertiary: #9ca3af;
   --text-disabled: #6b7280;
 
-  --bg-primary: #1f2937;
-  --bg-secondary: #374151;
-  --bg-tertiary: #4b5563;
+  --bg-primary: #1b2335;
+  --bg-secondary: #111827;
+  --bg-tertiary: #253046;
   --bg-overlay: rgba(0, 0, 0, 0.7);
 
-  --border-light: #4b5563;
+  --border-light: #354158;
   --border-medium: #6b7280;
   --border-dark: #9ca3af;
 }

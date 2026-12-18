@@ -1,68 +1,65 @@
 <template>
-  <div class="dashboard-page">
-    <!-- 主要内容 -->
-    <main class="dashboard-main">
-      <div class="main-container">
-        <!-- 欢迎区域 -->
-        <section class="welcome-section">
-          <div class="welcome-content">
-            <div class="welcome-text">
-              <h1>
-                欢迎回来，{{ tokenStore.selectedToken?.name || "游戏玩家" }}！
-              </h1>
-              <p>今天是 {{ currentDate }}，继续您的游戏管理之旅吧</p>
-            </div>
-            <div class="welcome-actions">
-              <n-button
-                type="primary"
-                size="large"
-                @click="router.push('/admin/game-features')"
-              >
-                进入游戏功能
-              </n-button>
-              <n-button size="large" @click="handleManageTokens">
-                管理Token
-              </n-button>
-            </div>
+  <main class="dashboard">
+    <div class="dashboard-body">
+      <header>
+        <div class="identity">
+          <p>当前账号</p>
+          <h1>{{ account?.name || "尚未选择账号" }}</h1>
+          <div class="status">
+            <span v-if="account?.server">{{ account.server }}</span
+            ><span v-if="account" :class="{ online: connected }">{{
+              connected ? "已连接" : "未连接"
+            }}</span
+            ><span>共 {{ tokenStore.gameTokens.length }} 个账号</span>
           </div>
-        </section>
-
-        <!-- 快速操作 -->
-        <section class="quick-actions-section">
-          <h2 class="section-title">快速操作</h2>
-          <div class="actions-grid">
-            <div
-              v-for="action in quickActions"
-              :key="action.id"
-              class="action-card"
-              @click="handleQuickAction(action)"
-            >
-              <div class="action-icon">
-                <component :is="action.icon" />
-              </div>
-              <div class="action-content">
-                <h3>{{ action.title }}</h3>
-                <p>{{ action.description }}</p>
-              </div>
-            </div>
-          </div>
-        </section>
+        </div>
+        <router-link to="/tokens" class="manage"
+          >{{ account ? "管理账号" : "选择账号"
+          }}<n-icon><ChevronForward /></n-icon
+        ></router-link>
+      </header>
+      <h2>常用功能</h2>
+      <div class="quick-links">
+        <button
+          type="button"
+          class="shortcut"
+          :disabled="!account"
+          @click="openGame"
+        >
+          <n-icon><GameControllerOutline /></n-icon><strong>打开游戏</strong
+          ><span>{{ account ? "使用当前账号进入游戏" : "请先选择账号" }}</span>
+        </button>
+        <router-link
+          v-for="link in links"
+          :key="link.name"
+          :to="{ name: link.name }"
+          class="shortcut"
+          ><n-icon><component :is="link.icon" /></n-icon
+          ><strong>{{ link.title }}</strong
+          ><span>{{ link.description }}</span></router-link
+        >
       </div>
-    </main>
-  </div>
+      <footer>
+        <router-link to="/admin/profile">个人设置</router-link
+        ><router-link to="/changelog">更新日志</router-link
+        ><router-link to="/websocket-test">WebSocket 测试</router-link>
+      </footer>
+    </div>
+  </main>
 </template>
-
 <script setup>
 import {
-  Add,
-  CheckmarkCircle,
-  Cloud,
-  Cube,
-  GameController,
+  ArchiveOutline,
+  CalendarOutline,
+  ChevronForward,
+  CubeOutline,
+  GameControllerOutline,
+  GridOutline,
+  LayersOutline,
 } from "@vicons/ionicons5";
 import lz4 from "lz4js";
 import { useMessage } from "naive-ui";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import useIndexedDB from "@/hooks/useIndexedDB";
 import { useTokenStore } from "@/stores/tokenStore";
@@ -166,442 +163,186 @@ const openGame = async () => {
   router.push("/game");
 };
 
-// 响应式数据
-// const recentActivities = ref([]);
-
-// 计算属性
-const currentDate = computed(() => {
-  return new Date().toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  });
-});
-
-const quickActions = ref([
+const account = computed(() => tokenStore.selectedToken);
+const connected = computed(
+  () =>
+    account.value &&
+    tokenStore.getWebSocketStatus(account.value.id) === "connected",
+);
+const links = [
   {
-    id: 1,
-    icon: GameController,
-    title: "打开游戏",
-    description: "使用当前Token直接进入游戏",
-    action: "open-game",
-  },
-  {
-    id: 2,
-    icon: Cube,
+    name: "GameFeatures",
+    icon: CubeOutline,
     title: "游戏功能",
-    description: "访问所有游戏功能模块",
-    action: "game-features",
+    description: "查看角色、活动和排行榜",
   },
   {
-    id: 3,
-    icon: Add,
-    title: "添加Token",
-    description: "快速添加新的游戏Token",
-    action: "add-token",
+    name: "DailyTasks",
+    icon: CalendarOutline,
+    title: "日常任务",
+    description: "查看当前账号的每日进度",
   },
   {
-    id: 4,
-    icon: CheckmarkCircle,
-    title: "批量任务",
-    description: "批量执行任务",
-    action: "batch-daily-tasks",
+    name: "BatchDailyTasks",
+    icon: LayersOutline,
+    title: "批量日常",
+    description: "管理分组、模板和定时任务",
   },
   {
-    id: 5,
-    icon: Cloud,
-    title: "WebSocket测试",
-    description: "测试WebSocket连接和游戏命令",
-    action: "websocket-test",
+    name: "GameMultiPlayer",
+    icon: GridOutline,
+    title: "批量游戏",
+    description: "在多个窗口间切换",
   },
-]);
-
-const handleManageTokens = () => {
-  // 降噪
-  /* 当前Token状态:
-    hasTokens: tokenStore.hasTokens,
-    selectedToken: tokenStore.selectedToken?.name,
-    tokenCount: tokenStore.gameTokens.length
-  */
-
-  try {
-    router.push("/tokens");
-    // 降噪
-  } catch (error) {
-    console.error("❌ 导航失败:", error);
-    message.error("导航到Token管理页面失败");
-  }
-};
-
-const handleQuickAction = (action) => {
-  switch (action.action) {
-    case "open-game":
-      openGame();
-      break;
-    case "game-features":
-      router.push("/admin/game-features");
-      break;
-    case "add-token":
-      handleManageTokens();
-      break;
-    case "execute-tasks":
-      router.push("/admin/game-features");
-      break;
-    case "websocket-test":
-      router.push("/websocket-test");
-      break;
-    case "open-settings":
-      router.push("/admin/profile");
-      break;
-    case "batch-daily-tasks":
-      router.push("/admin/batch-daily-tasks");
-      break;
-  }
-};
-
-/*
-const getActivityIcon = (type) => {
-  switch (type) {
-    case "success":
-      return CheckmarkCircle;
-    case "warning":
-      return Time;
-    case "info":
-    default:
-      return Cube;
-  }
-};
-
-const formatTime = (timestamp) => {
-  const diff = Date.now() - timestamp;
-  const minutes = Math.floor(diff / (1000 * 60));
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-
-  if (days > 0) {
-    return `${days}天前`;
-  } else if (hours > 0) {
-    return `${hours}小时前`;
-  } else if (minutes > 0) {
-    return `${minutes}分钟前`;
-  } else {
-    return "刚刚";
-  }
-};
-*/
-
-// 生命周期
-onMounted(async () => {
-  // 确保有Token
-  if (!tokenStore.hasTokens) {
-    router.push("/tokens");
-    return;
-  }
-
-  // 初始化Token数据
-  tokenStore.initTokenStore();
-});
+  {
+    name: "BackupRestore",
+    icon: ArchiveOutline,
+    title: "备份恢复",
+    description: "导出或恢复账号与配置",
+  },
+];
+onMounted(() => tokenStore.initTokenStore());
 </script>
-
-<style scoped lang="scss">
-.dashboard-page {
-  min-height: 100vh;
+<style scoped>
+.dashboard {
+  min-height: calc(100dvh - 65px);
   background: var(--bg-secondary);
+  padding: clamp(20px, 4vw, 50px) 24px;
 }
-
-// 主要内容
-.dashboard-main {
-  padding: var(--spacing-xl);
+.dashboard-body {
+  max-width: 1100px;
+  margin: auto;
 }
-
-.main-container {
-  max-width: 1400px;
-  margin: 0 auto;
+header,
+.manage,
+.status,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
 }
-
-// 欢迎区域
-.welcome-section {
+header {
   background: linear-gradient(
-    135deg,
-    var(--primary-color) 0%,
-    var(--secondary-color) 100%
+    112deg,
+    var(--bg-primary) 25%,
+    var(--primary-color-light)
   );
-  border-radius: var(--border-radius-xl);
-  padding: var(--spacing-2xl);
-  margin-bottom: var(--spacing-xl);
-  color: white;
-}
-
-.welcome-content {
-  display: flex;
+  border: 1px solid var(--border-light);
+  border-radius: 18px;
+  padding: clamp(20px, 3.5vw, 40px);
   justify-content: space-between;
-  align-items: center;
-  gap: var(--spacing-lg);
 }
-
-.welcome-text {
-  h1 {
-    font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-bold);
-    margin-bottom: var(--spacing-sm);
-  }
-
-  p {
-    font-size: var(--font-size-lg);
-    opacity: 0.9;
-    margin: 0;
-  }
+.identity {
+  min-width: 0;
+  max-width: 100%;
 }
-
-.welcome-actions {
-  display: flex;
-  gap: var(--spacing-md);
+h1 {
+  font-size: clamp(23px, 3vw, 32px);
+  font-weight: 700;
+  margin: 6px 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
-// 统计区域
-.stats-section {
-  margin-bottom: var(--spacing-xl);
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--spacing-lg);
-}
-
-.stat-card {
-  background: var(--bg-primary);
-  border-radius: var(--border-radius-large);
-  padding: var(--spacing-lg);
-  box-shadow: var(--shadow-light);
-  transition: all var(--transition-normal);
-
-  &:hover {
-    box-shadow: var(--shadow-medium);
-    transform: translateY(-2px);
-  }
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--spacing-md);
-
-  :deep(svg) {
-    width: 100%;
-    height: 100%;
-  }
-}
-
-.stat-number {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--text-primary);
-  margin-bottom: var(--spacing-xs);
-}
-
-.stat-label {
+.identity p,
+.status,
+.shortcut span,
+footer {
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  margin-bottom: var(--spacing-xs);
+  font-size: 14px;
 }
-
-.stat-change {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-
-  &.positive {
-    color: var(--success-color);
-  }
-
-  &.negative {
-    color: var(--error-color);
-  }
+.status {
+  overflow-wrap: anywhere;
 }
-
-// 快速操作区域
-.quick-actions-section {
-  margin-bottom: var(--spacing-xl);
+.online {
+  color: var(--success-color);
 }
-
-.section-title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-  margin-bottom: var(--spacing-lg);
+.manage {
+  color: #fff;
+  background: #405ad6;
+  padding: 11px 16px;
+  gap: 8px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
 }
-
-.actions-grid {
+.manage:hover {
+  background: #3048c0;
+}
+h2 {
+  font-size: 19px;
+  font-weight: 650;
+  margin: 32px 0 16px;
+}
+.quick-links {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--spacing-lg);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
-
-.action-card {
+.shortcut {
+  display: grid;
+  gap: 6px;
+  padding: 24px;
+  border-radius: 15px;
   background: var(--bg-primary);
-  border-radius: var(--border-radius-large);
-  padding: var(--spacing-lg);
-  box-shadow: var(--shadow-light);
-  cursor: pointer;
-  transition: all var(--transition-normal);
-
-  &:hover {
-    box-shadow: var(--shadow-medium);
-    transform: translateY(-2px);
-  }
-}
-
-.action-icon {
-  width: 40px;
-  height: 40px;
-  color: var(--primary-color);
-  margin-bottom: var(--spacing-md);
-
-  :deep(svg) {
-    width: 100%;
-    height: 100%;
-  }
-}
-
-.action-content {
-  h3 {
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-    color: var(--text-primary);
-    margin-bottom: var(--spacing-xs);
-  }
-
-  p {
-    color: var(--text-secondary);
-    font-size: var(--font-size-sm);
-    margin: 0;
-  }
-}
-
-// 最近活动区域
-.recent-activity-section {
-  background: var(--bg-primary);
-  border-radius: var(--border-radius-large);
-  padding: var(--spacing-xl);
-  box-shadow: var(--shadow-light);
-}
-
-.activity-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-lg);
-}
-
-.activity-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-}
-
-.activity-item {
-  display: flex;
-  gap: var(--spacing-md);
-  padding: var(--spacing-md);
-  border-radius: var(--border-radius-medium);
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--bg-tertiary);
-  }
-}
-
-.activity-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  &.success {
-    background: rgba(24, 160, 88, 0.1);
-    color: var(--success-color);
-  }
-
-  &.warning {
-    background: rgba(240, 160, 32, 0.1);
-    color: var(--warning-color);
-  }
-
-  &.info {
-    background: rgba(32, 128, 240, 0.1);
-    color: var(--info-color);
-  }
-
-  :deep(svg) {
-    width: 16px;
-    height: 16px;
-  }
-}
-
-.activity-content {
-  flex: 1;
-}
-
-.activity-text {
+  border: 1px solid var(--border-light);
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  margin-bottom: var(--spacing-xs);
+  text-align: left;
+  font-size: 17px;
+  align-content: start;
 }
-
-.activity-time {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
+.shortcut .n-icon {
+  display: grid;
+  place-items: center;
+  background: var(--primary-color-light);
+  color: var(--primary-color);
+  font-size: 23px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  margin-bottom: 10px;
 }
-
-.empty-activity {
-  text-align: center;
-  padding: var(--spacing-xl) 0;
+.shortcut:hover:not(:disabled) {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
 }
-
-// 响应式设计
-@media (max-width: 1024px) {
-  .welcome-content {
-    flex-direction: column;
-    text-align: center;
-  }
-
-  .stats-grid {
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  }
+.shortcut:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
-
-@media (max-width: 768px) {
-  .dashboard-main {
-    padding: var(--spacing-md);
+footer {
+  justify-content: center;
+  gap: 20px;
+  margin-top: 30px;
+}
+footer a {
+  color: var(--text-secondary);
+}
+footer a:hover {
+  color: var(--primary-color);
+}
+@media (max-width: 760px) {
+  .dashboard {
+    padding: 18px 14px;
   }
-
-  .nav-menu {
-    display: none;
+  .quick-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-
-  .welcome-section {
-    padding: var(--spacing-xl);
+  .shortcut {
+    padding: 16px;
+    font-size: 16px;
   }
-
-  .welcome-text h1 {
-    font-size: var(--font-size-2xl);
+  .shortcut span {
+    font-size: 13px;
   }
-
-  .welcome-actions {
-    flex-direction: column;
-    width: 100%;
+  .status {
+    gap: 8px;
   }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .actions-grid {
-    grid-template-columns: 1fr;
+  footer {
+    gap: 12px;
+    font-size: 13px;
   }
 }
 </style>

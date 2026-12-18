@@ -1,27 +1,28 @@
 <template>
   <div class="status-card daily-task">
     <div class="card-header">
-      <img
-        src="/icons/174023274867420.png"
-        alt="每日任务"
-        class="status-icon"
-      />
+      <img src="/icons/174023274867420.png" alt="" class="status-icon" />
       <div class="status-info">
         <h3>每日任务</h3>
-        <p>当前进度</p>
+        <p>每日积分</p>
       </div>
       <div class="header-right">
-        <div
+        <button
+          type="button"
+          aria-haspopup="dialog"
           class="status-badge"
           :class="{ completed: isFull }"
           @click="showTaskDetails = true"
         >
-          <div class="status-dot" :class="{ completed: isFull }" />
-          <span>任务详情</span>
-        </div>
+          任务详情
+        </button>
 
         <button
+          type="button"
           class="settings-gear"
+          aria-label="任务设置"
+          aria-haspopup="dialog"
+          :disabled="!accountId || busy"
           @click="showSettings = true"
           title="任务设置"
         >
@@ -40,47 +41,43 @@
       </div>
     </div>
 
-    <!-- 卡片内容区域（自适应填充高度，居中展示） -->
-    <div class="card-content">
-      <!-- 进度条 -->
-      <div class="progress-container">
-        <n-progress
-          type="line"
-          :percentage="dailyPoint"
-          :height="8"
-          :border-radius="4"
-          :color="progressColor"
-          rail-color="#f3f4f6"
-        />
-      </div>
-
-      <!-- 提示信息 -->
-      <div class="info-container">右上角小齿轮有惊喜</div>
+    <div class="card-content" role="status">
+      <n-progress
+        v-if="snapshot?.dailyPoint != null"
+        type="line"
+        :percentage="snapshot.dailyPoint"
+        :height="8"
+        :border-radius="4"
+        :color="isFull ? 'var(--success-color)' : 'var(--primary-color)'"
+        rail-color="var(--bg-tertiary)"
+        :show-indicator="false"
+      />
+      <p class="info-container">{{ statusText }}</p>
     </div>
 
-    <!-- 一键执行按钮 -->
     <div class="card-actions">
       <button
+        v-if="logList.length"
+        type="button"
+        class="refresh-button"
+        aria-haspopup="dialog"
+        @click="showLog = true"
+      >
+        执行日志
+      </button>
+      <button
+        type="button"
         class="action-button"
-        :disabled="busy || !isConnected"
+        :disabled="busy || refreshing || !isConnected"
         @click="runDailyFix"
       >
-        <span v-if="busy" class="loading-text">
-          <svg class="loading-icon" viewBox="0 0 24 24">
-            <path
-              fill="currentColor"
-              d="M12 22c5.421 0 10-4.579 10-10h-2c0 4.337-3.663 8-8 8s-8-3.663-8-8c0-4.336 3.663-8 8-8V2C6.579 2 2 6.58 2 12c0 5.421 4.579 10 10 10z"
-            />
-          </svg>
-          执行中...
-        </span>
-        <span v-else-if="!isConnected">WebSocket未连接</span>
-        <span v-else>一键补差</span>
+        {{ busy ? "执行中…" : "一键补差" }}
       </button>
     </div>
 
     <!-- 任务设置模态框 -->
     <n-modal
+      :key="accountId"
       v-model:show="showSettings"
       preset="card"
       title="任务设置"
@@ -204,20 +201,22 @@
           </n-icon>
           <span>每日任务详情</span>
           <button
+            type="button"
             class="refresh-button"
-            :disabled="busy"
-            @click="handleRefreshTaskStatus"
+            :disabled="busy || refreshing || !isConnected"
+            @click="refreshStatus(true)"
           >
             <n-icon>
               <Refresh />
             </n-icon>
-            刷新状态
+            {{ refreshing ? "刷新中…" : "刷新状态" }}
           </button>
         </div>
       </template>
 
-      <div class="task-list">
-        <div v-for="task in tasks" :key="task.id" class="task-item">
+      <p v-if="!snapshot" role="status">{{ statusText }}</p>
+      <div v-else class="task-list">
+        <div v-for="task in snapshot.tasks" :key="task.id" class="task-item">
           <div class="task-item-left">
             <n-icon
               class="task-status-icon"
@@ -227,14 +226,11 @@
               <EllipseOutline v-else />
             </n-icon>
             <span class="task-name"
-              >{{ task.name
-              }}<template v-if="task.required"
-                >（{{ task.progress }}/{{ task.required }}）</template
-              ></span
+              >{{ task.name }}（{{ task.progress }}/{{ task.required }}）</span
             >
           </div>
           <n-tag :type="task.completed ? 'success' : 'default'" size="small">
-            {{ task.statusText || "状态未知" }}
+            {{ task.statusText }}
           </n-tag>
         </div>
       </div>
@@ -257,11 +253,7 @@
       </template>
 
       <div ref="logContainer" class="log-container">
-        <div
-          v-for="logItem in logList"
-          :key="logItem.time + logItem.message"
-          class="log-item"
-        >
+        <div v-for="logItem in logList" :key="logItem.id" class="log-item">
           <span class="log-time">{{ logItem.time }}</span>
           <span
             class="log-message"
@@ -293,399 +285,229 @@ import {
   computed,
   nextTick,
   onBeforeUnmount,
-  onMounted,
-  reactive,
   ref,
+  shallowRef,
   watch,
 } from "vue";
 import { useTokenStore } from "@/stores/tokenStore";
-import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import {
-  getDailyTaskStates,
-  loadDailyTaskConfig,
-} from "@/utils/dailyTaskState";
+  bossTimesOptions,
+  defaultSettings,
+  formationOptions,
+} from "@/utils/batch/constants";
+import { presentDailyTasks } from "@/utils/dailyTaskPresentation";
+import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
+import { loadDailyTaskConfig } from "@/utils/dailyTaskState";
 
 const tokenStore = useTokenStore();
 const message = useMessage();
-
-// 响应式数据
+const accountId = computed(() => tokenStore.selectedToken?.id);
+const isConnected = computed(() =>
+  Boolean(
+    accountId.value &&
+    tokenStore.getWebSocketStatus(accountId.value) === "connected",
+  ),
+);
 const showSettings = ref(false);
 const showTaskDetails = ref(false);
 const showLog = ref(false);
 const busy = ref(false);
-const logContainer = ref(null);
-
-// 任务设置
-const settings = reactive({
-  arenaFormation: 1,
-  bossFormation: 1,
-  bossTimes: 2,
-  claimBottle: true,
-  payRecruit: true,
-  openBox: true,
-  arenaEnable: true,
-  claimHangUp: true,
-  claimEmail: true,
-  blackMarketPurchase: true,
-  commandDelay: 500,
-  taskDelay: 500,
+const refreshing = ref(false);
+const snapshot = shallowRef(null);
+const isFull = computed(() => snapshot.value?.dailyPoint === 100);
+const statusText = computed(() => {
+  if (!accountId.value) return "请先选择账号";
+  if (!isConnected.value) return "未连接，暂时无法查看任务进度";
+  if (refreshing.value) return "正在读取任务进度…";
+  if (busy.value) return "正在执行任务，可查看执行日志";
+  if (!snapshot.value) return "任务状态未知，请在任务详情中刷新";
+  if (snapshot.value.dailyPoint === null) return "积分未知，可查看任务详情";
+  return `今日积分 ${snapshot.value.dailyPoint} / 100`;
 });
 
-// 每日任务列表
-const tasks = ref([
-  { id: 1, name: "登录一次游戏", completed: false },
-  { id: 2, name: "分享一次游戏", completed: false },
-  { id: 3, name: "赠送好友3次金币", completed: false },
-  { id: 4, name: "进行2次招募", completed: false },
-  { id: 5, name: "领取5次挂机奖励", completed: false },
-  { id: 6, name: "进行3次点金", completed: false },
-  { id: 7, name: "开启3次宝箱", completed: false },
-  {
-    id: 12,
-    name: "黑市购买1次物品（请设置采购清单）",
-    completed: false,
-  },
-  { id: 13, name: "进行1场竞技场战斗", completed: false },
-  { id: 14, name: "收获1个任意盐罐", completed: false },
-]);
-
-// 选项配置
-const formationOptions = [1, 2, 3, 4, 5, 6].map((v) => ({
-  label: `阵容${v}`,
-  value: v,
-}));
-const bossTimesOptions = [0, 1, 2, 3, 4].map((v) => ({
-  label: `${v}次`,
-  value: v,
-}));
-
-// 计算属性
-const roleInfo = computed(() => {
-  return tokenStore.selectedTokenRoleInfo;
-});
-
-const roleDailyPoint = computed(() => {
-  return roleInfo.value?.role?.dailyTask?.dailyPoint ?? 0;
-});
-
-const dailyPoint = computed(() => Math.min(roleDailyPoint.value, 100));
-const isFull = computed(() => dailyPoint.value >= 100);
-const progressColor = computed(() => (isFull.value ? "#10b981" : "#3b82f6"));
-
-// WebSocket连接状态
-const isConnected = computed(() => {
-  if (!tokenStore.selectedToken) return false;
-  const status = tokenStore.getWebSocketStatus(tokenStore.selectedToken.id);
-  return status === "connected";
-});
-
-// 日志系统
-const logList = ref([]);
-const LOG_MAX = 500;
-
-const log = (message, type = "info") => {
-  const time = new Date().toLocaleTimeString();
-  logList.value.push({ time, message, type });
-
-  if (logList.value.length > LOG_MAX) {
-    logList.value.splice(0, logList.value.length - LOG_MAX);
-  }
-
-  nextTick(() => {
-    if (logContainer.value) {
-      logContainer.value.scrollTop = logContainer.value.scrollHeight;
-    }
-  });
-};
-
-// 同步服务器任务完成状态
-let configRequest = null;
-let configTokenId = null;
-let statusSyncVersion = 0;
-
-// Configuration is versioned public data; completion always comes from a live response.
-const syncCompleteFromServer = async (resp, { silent = false } = {}) => {
-  const tokenId = tokenStore.selectedToken?.id;
-  if (!tokenId) return;
-  const version = ++statusSyncVersion;
+const settings = ref({});
+function loadSettings(id) {
+  const defaults = { ...defaultSettings, commandDelay: 500, taskDelay: 500 };
+  if (!id) return defaults;
   try {
-    if (!isConnected.value) throw new Error("WebSocket 已断开，任务状态未知");
-    if (configTokenId !== tokenId || !configRequest) {
-      configTokenId = tokenId;
-      configRequest = loadDailyTaskConfig(tokenStore, tokenId);
-    }
-    const config = await configRequest;
-    if (
-      version !== statusSyncVersion ||
-      tokenStore.selectedToken?.id !== tokenId
-    )
-      return;
-    if (!isConnected.value) throw new Error("WebSocket 已断开，任务状态未知");
-    const states = getDailyTaskStates(resp?.role, config);
-    const labels = {
-      pending: "未完成",
-      claimable: "已完成·待领奖",
-      claimed: "已领奖",
-    };
-    for (const task of tasks.value) {
-      const state = states.find((state) => state.condition === task.id);
-      task.completed = state ? state.status !== "pending" : false;
-      task.statusText = state ? labels[state.status] : "状态未知";
-      task.progress = state?.progress;
-      task.required = state?.required;
-    }
-    if (!silent) log("服务器任务状态已同步，完成与领奖分开显示", "success");
-  } catch (error) {
-    if (version !== statusSyncVersion) return;
-    configRequest = null;
-    for (const task of tasks.value) {
-      task.completed = false;
-      task.statusText = "状态未知";
-      task.progress = null;
-      task.required = null;
-    }
-    log(`无法判断服务器任务状态: ${error.message}`, "warning");
+    const raw = localStorage.getItem(`daily-settings:${id}`);
+    const saved = raw && JSON.parse(raw);
+    if (saved && typeof saved === "object" && !Array.isArray(saved))
+      return { ...defaults, ...saved };
+  } catch {
+    message.warning("无法读取此账号的任务设置，请核对默认设置");
   }
-};
+  return defaults;
+}
 
-// 刷新角色信息
-const refreshRoleInfo = async () => {
-  if (!tokenStore.selectedToken) {
-    throw new Error("没有选中的Token");
-  }
-
-  const tokenId = tokenStore.selectedToken.id;
-  log("正在获取角色信息...");
-
-  try {
-    const response = await tokenStore.sendGetRoleInfo(tokenId);
-    log("角色信息获取成功", "success");
-
-    // 同步任务状态
-    if (response) {
-      await syncCompleteFromServer(response);
-    }
-
-    return response;
-  } catch (error) {
-    log(`获取角色信息失败: ${error.message}`, "error");
-    throw error;
-  }
-};
-
-// 一键补差主函数
-const runDailyFix = async () => {
-  if (!tokenStore.selectedToken || busy.value) {
-    message.warning("没有选中Token或正在执行中");
-    return;
-  }
-
-  if (!isConnected.value) {
-    message.error("WebSocket连接未建立，请检查连接状态");
-    return;
-  }
-
-  busy.value = true;
-  showLog.value = true;
-  logList.value = [];
-
-  try {
-    log("=== 开始执行一键补差任务 ===");
-
-    // 使用 DailyTaskRunner 执行任务
-    const runner = new DailyTaskRunner(tokenStore, {
-      commandDelay: settings.commandDelay,
-      taskDelay: settings.taskDelay,
-    });
-
-    const result = await runner.run(
-      tokenStore.selectedToken.id,
-      {
-        onLog: (logItem) => log(logItem.message, logItem.type),
-        onProgress: (progress) => {
-          log(`服务器每日任务完成并领奖: ${progress}%`);
-        },
+// 先解绑旧账号，再加载新对象。只有用户修改字段才写入当前账号的设置。
+watch(
+  accountId,
+  (id, _, onCleanup) => {
+    showSettings.value = false;
+    settings.value = loadSettings(id);
+    if (!id) return;
+    const stop = watch(
+      settings.value,
+      (value) => {
+        try {
+          localStorage.setItem(`daily-settings:${id}`, JSON.stringify(value));
+        } catch {
+          message.error("此账号的任务设置保存失败");
+        }
       },
-      settings,
-    ); // 传入当前组件的响应式 settings
+      { flush: "sync" },
+    );
+    onCleanup(stop);
+  },
+  { immediate: true, flush: "sync" },
+);
 
-    const incomplete = result.incomplete;
-    if (incomplete) {
-      log(`=== 本轮结束，${incomplete} 个步骤待继续 ===`, "warning");
-      message.warning("仍有未完成步骤，再次补差将重新读取服务器任务状态");
+const logList = ref([]);
+const logContainer = ref(null);
+let logId = 0;
+function log(context, text, type = "info") {
+  if (context !== session) return;
+  logList.value.push({
+    id: ++logId,
+    time: new Date().toLocaleTimeString(),
+    message: text,
+    type,
+  });
+  if (logList.value.length > 500) logList.value.shift();
+  nextTick(() => {
+    const el = logContainer.value;
+    if (context === session && el) el.scrollTop = el.scrollHeight;
+  });
+}
+
+// 全局角色缓存可能由其他账号更新。只使用本次连接发起的读取或执行结果。
+let session = null;
+async function refreshStatus(manual = false) {
+  const current = session;
+  if (!current || busy.value || refreshing.value) return;
+  refreshing.value = true;
+  snapshot.value = null;
+  try {
+    const response = await tokenStore.sendGetRoleInfo(current.id);
+    if (session !== current) return;
+    const config = await loadDailyTaskConfig(tokenStore, current.id);
+    if (session !== current) return;
+    snapshot.value = presentDailyTasks(response?.role, config);
+    if (manual) message.success("任务状态已刷新");
+  } catch (error) {
+    if (manual && session === current)
+      message.error(`刷新失败，${error.message}`);
+  } finally {
+    if (session === current) refreshing.value = false;
+  }
+}
+
+async function runDailyFix() {
+  const current = session;
+  if (!current || busy.value || refreshing.value) return;
+  busy.value = true;
+  snapshot.value = null;
+  logList.value = [];
+  showLog.value = true;
+  log(current, "开始执行一键补差");
+  try {
+    const options = { ...settings.value };
+    const runner = new DailyTaskRunner(tokenStore, {
+      commandDelay: options.commandDelay,
+      taskDelay: options.taskDelay,
+    });
+    const result = await runner.run(
+      current.id,
+      {
+        shouldStop: () => session !== current,
+        onLog: (item) => log(current, item.message, item.type),
+        onProgress: (progress) =>
+          log(current, `服务器每日任务完成并领奖 ${progress}%`),
+      },
+      options,
+    );
+    if (session !== current) return;
+    // 执行器结束前已重新读取并验证角色，复用这次读取以免重复请求。
+    snapshot.value = presentDailyTasks(runner.roleData, runner.taskConfig);
+    if (result.incomplete) {
+      message.warning(`本轮仍有 ${result.incomplete} 个步骤待继续`);
     } else {
-      log("=== 任务执行完成 ===", "success");
       message.success("每日任务补差执行完成");
     }
   } catch (error) {
-    log(`任务执行失败: ${error.message}`, "error");
-    console.error("详细错误信息:", error);
-    message.error(`任务执行失败: ${error.message}`);
+    if (session !== current) return;
+    log(current, `任务执行失败，${error.message}`, "error");
+    message.error(`任务执行失败，${error.message}`);
   } finally {
+    if (session === current) busy.value = false;
+  }
+}
+
+watch(
+  [
+    accountId,
+    isConnected,
+    () => tokenStore.wsConnections?.[accountId.value]?.client,
+  ],
+  ([id, connected]) => {
+    session = connected ? { id } : null;
+    snapshot.value = null;
     busy.value = false;
-  }
-};
-
-// 刷新任务状态
-const handleRefreshTaskStatus = async () => {
-  if (!isConnected.value) {
-    message.warning("WebSocket未连接，无法刷新任务状态");
-    return;
-  }
-
-  try {
-    log("手动刷新任务状态...");
-    await refreshRoleInfo();
-    message.success("任务状态刷新成功");
-  } catch (error) {
-    log(`刷新失败: ${error.message}`, "error");
-    message.error(`刷新失败: ${error.message}`);
-  }
-};
-
-const loadSettings = (roleId) => {
-  try {
-    const raw = localStorage.getItem(`daily-settings:${roleId}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch (error) {
-    console.error("Failed to load settings:", error);
-    return null;
-  }
-};
-
-const saveSettings = (roleId, s) => {
-  try {
-    localStorage.setItem(`daily-settings:${roleId}`, JSON.stringify(s));
-  } catch (error) {
-    console.error("Failed to save settings:", error);
-  }
-};
-
-// 监听设置变化
-watch(
-  settings,
-  (cur) => {
-    const tokenId = tokenStore.selectedToken?.id;
-    if (tokenId) saveSettings(tokenId, cur);
+    refreshing.value = false;
+    showTaskDetails.value = false;
+    showLog.value = false;
+    logList.value = [];
+    if (connected) refreshStatus();
   },
-  { deep: true },
+  { immediate: true, flush: "sync" },
 );
-
-// 监听token选择变化
-watch(
-  () => tokenStore.selectedToken,
-  async (newToken, oldToken) => {
-    if (newToken && newToken !== oldToken) {
-      log(`切换到Token: ${newToken.name}`);
-
-      // 加载新token的设置
-      const saved = loadSettings(newToken.id);
-      if (saved) Object.assign(settings, saved);
-
-      // 如果WebSocket已连接，尝试获取最新角色信息
-      if (isConnected.value) {
-        try {
-          await refreshRoleInfo();
-        } catch (error) {
-          console.warn("切换token后获取角色信息失败:", error.message);
-        }
-      }
-    }
-  },
-  { immediate: true },
-);
-
-// A disconnected page cannot present its last snapshot as current server truth.
-watch(isConnected, (connected) => {
-  if (!connected) {
-    statusSyncVersion++;
-    for (const task of tasks.value) {
-      task.completed = false;
-      task.statusText = "状态未知";
-      task.progress = null;
-      task.required = null;
-    }
-  }
-});
-
-// 监听角色信息变化，自动同步任务状态
-watch(
-  () => tokenStore.selectedTokenRoleInfo,
-  (newRoleInfo) => {
-    if (newRoleInfo?.role?.dailyTask?.complete) {
-      syncCompleteFromServer(newRoleInfo, { silent: true });
-    }
-  },
-  { immediate: true, deep: true },
-);
-
-// 生命周期
-onMounted(() => {
-  log("组件初始化完成");
-});
 
 onBeforeUnmount(() => {
-  log("组件即将卸载");
+  session = null;
 });
 </script>
 
 <style scoped lang="scss">
-// 使用GameStatus中的统一卡片样式
 .daily-task {
-  border-left: 4px solid #f0a020; // 每日任务专用颜色
   display: flex;
   flex-direction: column;
-  min-height: 240px; // 继续缩小整体高度
-  padding: var(--spacing-lg);
   gap: var(--spacing-md);
-
-  .status-badge {
-    &.completed {
-      background: rgba(16, 185, 129, 0.1);
-      color: var(--success-color);
-
-      .status-dot {
-        background: var(--success-color);
-      }
-    }
-  }
+  min-width: 0;
+  min-height: 240px;
+  padding: var(--spacing-lg);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-light);
+  border-left: 4px solid var(--warning-color);
+  border-radius: var(--border-radius-large);
 }
 
 .card-header {
   display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-lg);
-}
-
-.daily-task .card-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center; // 使进度和提示在可用空间内居中
-}
-
-.progress-container {
-  margin-bottom: var(--spacing-md);
-}
-
-.info-container {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  text-align: center;
-}
-
-// 使用GameStatus中的统一按钮样式
-.card-actions {
-  margin-top: auto;
-  padding-top: var(--spacing-sm);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
 }
 
 .status-icon {
   width: 32px;
   height: 32px;
   object-fit: contain;
-  flex-shrink: 0;
+}
+
+.status-info {
+  h3 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: var(--font-size-md);
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+  }
 }
 
 .header-right {
@@ -695,110 +517,98 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
-.settings-gear {
-  width: 28px;
-  height: 28px;
-  padding: var(--spacing-xs);
-  border: none;
-  border-radius: var(--border-radius-medium);
-  background: rgba(107, 114, 128, 0.1);
+.card-content {
+  display: grid;
+  align-content: center;
+  gap: var(--spacing-sm);
+  flex: 1;
+}
+
+.info-container {
+  margin: 0;
   color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.card-actions {
   display: flex;
+  gap: var(--spacing-sm);
+  margin-top: auto;
+}
+
+button {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm);
+  border: 0;
+  border-radius: var(--border-radius-medium);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
 
-  svg {
-    width: 18px;
-    height: 18px;
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
-  &:hover {
-    background: var(--primary-color);
-    color: white;
-    transform: rotate(90deg);
+  &:hover:not(:disabled) {
+    color: var(--primary-color-hover);
+    background: var(--primary-color-light);
   }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+}
+
+.status-badge {
+  color: var(--primary-color);
+  background: var(--primary-color-light);
+
+  &.completed::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--success-color);
+  }
+}
+
+.settings-gear svg {
+  width: 18px;
+  height: 18px;
 }
 
 .action-button {
-  width: 100%;
-  padding: var(--spacing-sm) var(--spacing-md);
-  border: none;
-  border-radius: var(--border-radius-medium);
-  background: var(--primary-color);
-  color: white;
-  font-size: var(--font-size-sm);
+  flex: 1;
   font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition: all var(--transition-fast);
 
-  &:hover:not(:disabled) {
+  &:enabled {
+    background: var(--primary-color);
+    color: var(--bg-primary);
+  }
+
+  &:hover:enabled {
     background: var(--primary-color-hover);
-  }
-
-  &:disabled {
-    background: #e5e7eb;
-    color: #9ca3af;
-    cursor: not-allowed;
+    color: var(--bg-primary);
   }
 }
 
-.loading-text {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-xs);
-}
-
-.loading-icon {
-  width: 16px;
-  height: 16px;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-// 模态框样式
 .modal-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--spacing-sm);
-  width: 100%;
 }
 
 .refresh-button {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border: 1px solid var(--border-light);
-  border-radius: var(--border-radius-medium);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-
-  &:hover:not(:disabled) {
-    background: var(--bg-tertiary);
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .settings-content {
@@ -888,7 +698,7 @@ onBeforeUnmount(() => {
   background: var(--bg-tertiary);
   border-radius: var(--border-radius-medium);
   padding: var(--spacing-md);
-  max-height: 400px;
+  max-height: min(400px, 60vh);
   overflow-y: auto;
 }
 
@@ -906,6 +716,8 @@ onBeforeUnmount(() => {
 }
 
 .log-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 
   &.error {
@@ -917,7 +729,7 @@ onBeforeUnmount(() => {
   }
 
   &.warning {
-    color: #f59e0b;
+    color: var(--warning-color);
   }
 }
 
@@ -928,14 +740,14 @@ onBeforeUnmount(() => {
     min-height: auto;
   }
 
-  .card-header {
-    flex-wrap: wrap;
-  }
-
   .header-right {
     width: 100%;
     justify-content: space-between;
-    margin-top: var(--spacing-sm);
+  }
+
+  .log-item {
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
   }
 }
 </style>

@@ -1,440 +1,278 @@
 <template>
-  <div class="default-layout">
-    <!-- 顶部导航 -->
-    <nav class="dashboard-nav">
-      <div class="nav-container">
-        <div class="nav-brand">
-          <img src="/icons/xiaoyugan.png" alt="XYZW" class="brand-logo" />
-          <div class="brand-toggle" @click="isMobileMenuOpen = true">
-            <n-icon>
-              <Menu />
-            </n-icon>
-            <span class="brand-text">XYZW 控制台</span>
-          </div>
-        </div>
-
-        <div class="nav-menu">
-          <router-link
-            to="/admin/dashboard"
-            class="nav-item"
-            active-class="active"
+  <header class="app-header">
+    <div class="bar">
+      <button
+        class="open-menu"
+        type="button"
+        aria-label="打开导航"
+        :aria-expanded="drawerOpen"
+        @click="drawerOpen = true"
+      >
+        <n-icon size="24"><MenuOutline /></n-icon>
+      </button>
+      <router-link class="brand" to="/admin/dashboard"
+        ><img
+          src="/icons/xiaoyugan.png"
+          alt=""
+          width="34"
+          height="34"
+        />XYZW</router-link
+      >
+      <nav class="desktop" aria-label="主导航">
+        <router-link
+          v-for="item in primary"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="nav-link"
+          >{{ item.meta.title }}</router-link
+        >
+        <n-dropdown trigger="click" :options="moreOptions" @select="navigate"
+          ><button
+            type="button"
+            class="nav-link"
+            :class="{ 'router-link-active': inMore }"
           >
-            <n-icon>
-              <Home />
-            </n-icon>
-            <span>首页</span>
-          </router-link>
-          <router-link
-            to="/admin/game-features"
-            class="nav-item"
-            active-class="active"
-          >
-            <n-icon>
-              <Cube />
-            </n-icon>
-            <span>游戏功能</span>
-          </router-link>
-          <router-link to="/tokens" class="nav-item" active-class="active">
-            <n-icon>
-              <PersonCircle />
-            </n-icon>
-            <span>Token管理</span>
-          </router-link>
-          <router-link
-            to="/admin/batch-daily-tasks"
-            class="nav-item"
-            active-class="active"
-          >
-            <n-icon>
-              <Layers />
-            </n-icon>
-            <span>批量日常</span>
-          </router-link>
-          <router-link
-            to="/admin/PushingLevels"
-            class="nav-item"
-            active-class="active"
-          >
-            <n-icon>
-              <ArrowUpCircle />
-            </n-icon>
-            <span>主线推关</span>
-          </router-link>
-          <router-link
-            to="/admin/message-test"
-            class="nav-item"
-            active-class="active"
-          >
-            <n-icon>
-              <ChatbubbleEllipsesSharp />
-            </n-icon>
-            <span>消息测试</span>
-          </router-link>
-          <!-- Full backup / restore entry -->
-          <router-link
-            to="/admin/backup"
-            class="nav-item"
-            active-class="active"
-          >
-            <n-icon>
-              <Archive />
-            </n-icon>
-            <span>备份恢复</span>
-          </router-link>
-          <router-link
-            to="/admin/legion-war"
-            class="nav-item"
-            active-class="active"
-            v-if="isNowInLegionWarTime()"
-          >
-            <n-icon>
-              <LockOpen />
-            </n-icon>
-            <span>实时盐场</span>
-          </router-link>
-        </div>
-
-        <div class="nav-user">
-          <!-- 主题切换按钮 -->
-          <ThemeToggle />
-
-          <n-dropdown :options="userMenuOptions" @select="handleUserAction">
-            <div class="user-info">
-              <n-avatar
-                :src="selectedToken?.avatar || '/icons/xiaoyugan.png'"
-                size="medium"
-                fallback-src="/icons/xiaoyugan.png"
-              />
-              <span class="username">{{
-                selectedToken?.name || "未选择Token"
-              }}</span>
-              <n-icon>
-                <ChevronDown />
-              </n-icon>
-            </div>
-          </n-dropdown>
-        </div>
+            {{ inMore ? route.meta.title : "更多"
+            }}<n-icon><ChevronDown /></n-icon></button
+        ></n-dropdown>
+      </nav>
+      <div class="actions">
+        <ThemeToggle />
+        <n-dropdown trigger="click" :options="userOptions" @select="navigate">
+          <button type="button" class="account" aria-label="账号菜单">
+            <img
+              :src="account?.avatar || '/icons/xiaoyugan.png'"
+              alt=""
+              width="28"
+              height="28"
+            /><span>{{ account?.name || "未选择账号" }}</span
+            ><n-icon><ChevronDown /></n-icon>
+          </button>
+        </n-dropdown>
       </div>
-    </nav>
-    <n-drawer
-      v-model:show="isMobileMenuOpen"
-      placement="left"
-      style="width: 260px"
-    >
-      <div class="drawer-menu">
-        <router-link
-          to="/admin/dashboard"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Home />
-          </n-icon>
-          <span>首页</span>
-        </router-link>
-        <router-link
-          to="/admin/game-features"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Cube />
-          </n-icon>
-          <span>游戏功能</span>
-        </router-link>
-        <router-link
-          to="/tokens"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <PersonCircle />
-          </n-icon>
-          <span>Token管理</span>
-        </router-link>
-        <router-link
-          to="/admin/daily-tasks"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Settings />
-          </n-icon>
-          <span>任务管理</span>
-        </router-link>
-        <router-link
-          to="/admin/batch-daily-tasks"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Layers />
-          </n-icon>
-          <span>批量日常</span>
-        </router-link>
-        <router-link
-          to="/admin/PushingLevels"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <ArrowUpCircle />
-          </n-icon>
-          <span>主线推关</span>
-        </router-link>
-        <router-link
-          to="/admin/message-test"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <ChatbubbleEllipsesSharp />
-          </n-icon>
-          <span>消息测试</span>
-        </router-link>
-        <router-link
-          to="/admin/backup"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Archive />
-          </n-icon>
-          <span>备份恢复</span>
-        </router-link>
-        <router-link
-          to="/admin/legion-war"
-          class="nav-item"
-          active-class="active"
-          v-if="isNowInLegionWarTime()"
-        >
-          <n-icon>
-            <LockOpen />
-          </n-icon>
-          <span>实时盐场</span>
-        </router-link>
-        <router-link
-          to="/admin/profile"
-          class="drawer-item"
-          @click="isMobileMenuOpen = false"
-        >
-          <n-icon>
-            <Settings />
-          </n-icon>
-          <span>个人设置</span>
-        </router-link>
-      </div>
-    </n-drawer>
-    <div class="main">
-      <router-view />
     </div>
-  </div>
+  </header>
+  <n-drawer v-model:show="drawerOpen" placement="left" width="min(288px, 88vw)">
+    <n-drawer-content title="XYZW" closable>
+      <nav aria-label="移动导航" class="mobile">
+        <router-link
+          v-for="item in pages"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="nav-link"
+          @click="drawerOpen = false"
+          ><n-icon size="19"><component :is="icons[item.name]" /></n-icon
+          >{{ item.meta.title }}</router-link
+        >
+      </nav>
+    </n-drawer-content>
+  </n-drawer>
+  <router-view />
 </template>
-
 <script setup>
 import {
-  Archive,
-  ArrowUpCircle,
-  ChatbubbleEllipsesSharp,
+  ArchiveOutline,
+  ChatboxOutline,
+  CheckmarkCircleOutline,
   ChevronDown,
-  Cube,
-  Home,
-  Layers,
-  LockOpen,
-  Menu,
-  PersonCircle,
-  Settings,
+  CubeOutline,
+  GridOutline,
+  LayersOutline,
+  MenuOutline,
+  PeopleOutline,
+  RocketOutline,
+  SettingsOutline,
+  TrophyOutline,
 } from "@vicons/ionicons5";
-import { useMessage } from "naive-ui";
-import { ref } from "vue";
-
-import { useRouter } from "vue-router";
-import ThemeToggle from "@/components/Common/ThemeToggle.vue";
-import { selectedToken, useTokenStore } from "@/stores/tokenStore";
-import { isNowInLegionWarTime } from "@/utils/clubBattleUtils";
-
-const tokenStore = useTokenStore();
+import { useNow } from "@vueuse/core";
+import { useDialog, useMessage } from "naive-ui";
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { adminPages, routes } from "@/router/routes";
+import { useTokenStore } from "@/stores/tokenStore";
+import { isNowInLegionWarTime } from "@/utils/legionCalendar";
+const store = useTokenStore();
+const account = computed(() => store.selectedToken);
+const route = useRoute();
 const router = useRouter();
+const dialog = useDialog();
 const message = useMessage();
-
-const isMobileMenuOpen = ref(false);
-
-const userMenuOptions = [
-  {
-    label: "清除所有Token并退出",
-    key: "logout",
-  },
-];
-
-// 方法
-const handleUserAction = async (key) => {
-  switch (key) {
-    case "logout":
-      await tokenStore.clearAllTokens();
-      message.success("已清除所有Token");
-      router.push("/tokens");
-      break;
-  }
+const drawerOpen = ref(false);
+const icons = {
+  Dashboard: GridOutline,
+  GameFeatures: CubeOutline,
+  TokenImport: PeopleOutline,
+  DailyTasks: CheckmarkCircleOutline,
+  BatchDailyTasks: LayersOutline,
+  PushingLevels: RocketOutline,
+  LegionWar: TrophyOutline,
+  BackupRestore: ArchiveOutline,
+  MessageTest: ChatboxOutline,
+  Profile: SettingsOutline,
 };
+const accountPage = routes.find((item) => item.name === "TokenImport");
+const allPages = [...adminPages, accountPage];
+const primaryNames = [
+  "Dashboard",
+  "GameFeatures",
+  "TokenImport",
+  "DailyTasks",
+  "BatchDailyTasks",
+  "PushingLevels",
+];
+const primary = primaryNames.map((name) =>
+  allPages.find((item) => item.name === name),
+);
+const now = useNow({ interval: 10000 });
+const warOpen = computed(() => isNowInLegionWarTime(now.value));
+const more = computed(() =>
+  allPages.filter(
+    (item) =>
+      !primaryNames.includes(item.name) &&
+      (item.name !== "LegionWar" || warOpen.value),
+  ),
+);
+const pages = computed(() => [...primary, ...more.value]);
+const inMore = computed(() =>
+  more.value.some((item) => item.name === route.name),
+);
+const moreOptions = computed(() =>
+  more.value.map(({ name, meta }) => ({ key: name, label: meta.title })),
+);
+const userOptions = [
+  { key: "Profile", label: "个人设置" },
+  { key: "TokenImport", label: "账号管理" },
+  { type: "divider" },
+  { key: "clear", label: "清空本机账号" },
+];
+function navigate(key) {
+  if (key !== "clear") return router.push({ name: key });
+  dialog.warning({
+    title: "清空本机账号？",
+    content: `将断开连接并移除当前浏览器中保存的 ${store.gameTokens.length} 个账号及其登录数据。请先确认已备份。`,
+    positiveText: "确认清空",
+    negativeText: "取消",
+    onPositiveClick: async () => {
+      try {
+        await store.clearAllTokens();
+        message.success("已清空本机账号");
+        await router.replace({ name: "TokenImport" });
+      } catch {
+        message.error("清空失败，请重新检查本机账号。");
+        return false;
+      }
+    },
+  });
+}
 </script>
-
-<style scoped lang="scss">
-// 导航栏
-.dashboard-nav {
-  background: var(--bg-primary);
-  border-bottom: 1px solid var(--border-light);
-  padding: 0 var(--spacing-lg);
+<style scoped>
+.app-header {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-light);
 }
-
-.nav-container {
+.bar,
+.brand,
+.desktop,
+.nav-link,
+.actions,
+.account,
+.open-menu {
   display: flex;
   align-items: center;
+}
+.bar {
+  max-width: 1440px;
+  margin: auto;
+  padding: 0 28px;
+  gap: 32px;
   height: 64px;
-  max-width: 1400px;
-  margin: 0 auto;
 }
-
-.nav-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  margin-right: var(--spacing-xl);
-}
-
-.brand-logo {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--border-radius-small);
-}
-
-.brand-text {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
+.brand {
+  font-size: 20px;
+  letter-spacing: 0.03em;
+  font-weight: 800;
   color: var(--text-primary);
+  gap: 9px;
 }
-
-.brand-toggle {
-  display: none;
-  align-items: center;
-  gap: var(--spacing-xs);
-  cursor: pointer;
-  font-size: var(--font-size-lg);
+.desktop {
+  gap: 4px;
 }
-
-.brand-toggle .n-icon {
-  font-size: inherit;
-}
-
-.nav-menu {
-  display: flex;
-  gap: var(--spacing-md);
-  flex: 1;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--border-radius-medium);
+.nav-link,
+.account,
+.open-menu {
   color: var(--text-secondary);
-  text-decoration: none;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  &.active {
-    background: var(--primary-color-light);
-    color: var(--primary-color);
-  }
+  gap: 6px;
+  white-space: nowrap;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 10px 12px;
 }
-
-.nav-user {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
-  border-radius: var(--border-radius-medium);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--bg-tertiary);
-  }
-}
-
-.username {
-  font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
-}
-
-@media (max-width: 992px) {
-  .nav-item span {
-    display: none;
-  }
-
-  .nav-menu {
-    display: none;
-  }
-
-  .nav-item {
-    padding: var(--spacing-sm);
-    flex: 0 0 auto;
-  }
-
-  .nav-container {
-    height: 56px;
-  }
-
-  .brand-logo {
-    display: none;
-  }
-
-  .brand-toggle {
-    display: inline-flex;
-  }
-}
-
-.drawer-menu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-md);
-}
-
-.drawer-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--border-radius-medium);
-  color: var(--text-secondary);
-  text-decoration: none;
-}
-
-.drawer-item.router-link-active {
-  background: var(--primary-color-light);
+.nav-link.router-link-active,
+.nav-link:hover,
+.account:hover,
+.open-menu:hover {
   color: var(--primary-color);
+  background: var(--primary-color-light);
 }
-
-/* 禁用样式：灰化、鼠标禁止、无hover效果 */
-.nav-item.disabled {
-  background: #cccccc;
-  color: #999999;
-  cursor: not-allowed; /* 鼠标样式：禁止 */
-  pointer-events: none; /* 可选：直接禁用所有鼠标事件（比阻止click更彻底） */
+.actions {
+  margin-left: auto;
+  gap: 8px;
+  min-width: 0;
+}
+.account {
+  padding: 6px;
+  min-width: 0;
+  gap: 8px;
+}
+.account img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.account span {
+  max-width: 126px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mobile {
+  display: grid;
+  gap: 6px;
+}
+.mobile .nav-link {
+  gap: 12px;
+  padding: 12px;
+  font-size: 16px;
+}
+.open-menu {
+  display: none;
+}
+@media (max-width: 1080px) {
+  .desktop {
+    display: none;
+  }
+  .open-menu {
+    display: flex;
+    padding: 6px;
+  }
+  .bar {
+    gap: 10px;
+    height: 58px;
+    padding: 0 16px;
+  }
+  .brand {
+    font-size: 17px;
+  }
+}
+@media (max-width: 520px) {
+  .account span,
+  .brand img {
+    display: none;
+  }
+  .bar {
+    padding: 0 12px;
+  }
 }
 </style>

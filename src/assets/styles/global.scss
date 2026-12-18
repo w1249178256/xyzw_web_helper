@@ -1,3 +1,4 @@
+@use "./variables.scss";
 // 全局样式重置
 * {
   margin: 0;
@@ -7,7 +8,10 @@
 
 html {
   height: 100%;
-  scroll-behavior: smooth;
+  color-scheme: light;
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
 }
 
 body {

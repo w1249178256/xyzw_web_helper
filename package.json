@@ -19,7 +19,6 @@
   "dependencies": {
     "@arco-design/web-vue": "^2.57.0",
     "@vicons/ionicons5": "^0.12.0",
-    "@vicons/material": "^0.12.0",
     "@vueuse/core": "^13.9.0",
     "axios": "^1.12.2",
     "crypto-js": "^4.2.0",
@@ -32,14 +31,12 @@
     "p-queue": "^7.4.1",
     "pinia": "^2.3.1",
     "vue": "^3.5.22",
-    "vue-i18n": "^11.1.12",
     "vue-router": "^4.6.3",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^6.7.3",
     "@iconify-json/mdi": "^1.2.3",
-    "@intlify/unplugin-vue-i18n": "^6.0.8",
     "@types/crypto-js": "^4.2.2",
     "@types/node": "^20.19.21",
     "@vitejs/plugin-vue": "^5.2.4",
@@ -54,7 +51,6 @@
     "unocss": "^0.61.9",
     "unplugin-auto-import": "^19.3.0",
     "unplugin-vue-components": "^28.4.1",
-    "unplugin-vue-router": "^0.8.8",
     "vite": "^5.4.11"
   },
   "keywords": [

@@ -87,40 +87,15 @@ Pinia 2.1+        # 状态管理
 
 ### 核心架构设计
 
-```
-src/
-├── 🎯 stores/              # Pinia状态管理
-│   ├── tokenStore.js      # Token管理核心
-│   ├── gameRoles.js       # 游戏角色数据
-│   └── localTokenManager.js # 本地存储管理
-│
-├── 🔧 composables/         # Vue 3组合式函数
-│   └── useTheme.js        # 主题管理系统
-│
-├── 🌐 utils/               # 核心工具库
-│   ├── bonProtocol.js     # BON协议实现
-│   ├── xyzwWebSocket.js   # WebSocket客户端
-│   ├── gameCommands.js    # 游戏命令封装
-│   ├── fullBackup.js      # 全量备份/恢复
-│   └── wsAgent.js         # 连接代理
-│
-├── 📱 views/               # 主要页面
-│   ├── TokenImport/       # Token导入管理
-│   │   └── TokenImport.vue
-│   ├── Dashboard.vue      # 主控制台
-│   ├── DailyTasks.vue     # 日常任务
-│   ├── GameFeatures.vue   # 游戏功能
-│   ├── BackupRestore.vue  # 备份恢复
-│   └── Profile.vue        # 用户设置
-│
-└── 🧩 components/         # 可复用组件
-    ├── TokenManager.vue   # Token管理器
-    ├── ThemeToggle.vue    # 主题切换按钮
-    ├── GameStatus.vue     # 游戏状态组件
-    ├── DailyTaskCard.vue  # 任务卡片
-    ├── MessageTester.vue  # 消息测试器
-    └── WebSocketTester.vue # WebSocket调试器
-```
+| 功能 | 维护入口 |
+| --- | --- |
+| 路由、菜单与旧链接 | [router/routes.js](src/router/routes.js)、[DefaultLayout.vue](src/layout/DefaultLayout.vue) |
+| 账号状态与管理界面 | [tokenStore.ts](src/stores/tokenStore.ts)、[TokenImport](src/views/TokenImport/) |
+| 主题与备份恢复 | [useTheme.js](src/composables/useTheme.js)、[useBackupRestore.js](src/composables/useBackupRestore.js) |
+| 单账号日常、批量任务与定时执行 | [DailyTaskStatus.vue](src/components/Daily/DailyTaskStatus.vue)、[BatchDailyTasks](src/views/BatchDailyTasks/)、[utils/batch](src/utils/batch/) |
+| 游戏分区与共用榜单 | [GameFeatures.vue](src/views/GameFeatures.vue)、[GameStatus](src/components/GameStatus/)、[rank](src/components/rank/) |
+
+[产品重构分析](docs/product-refactor.md) 记录了模块边界、旧数据兼容方式、回归检查和首屏资源测量方法。
 
 ---
 
@@ -129,16 +104,16 @@ src/
 ### 环境要求
 
 ```bash
-Node.js >= 18.0.0
-pnpm >= 9.0.0 (推荐)
+Node.js 22（已验证）
+pnpm 10.19.0（与 package.json 一致）
 ```
 
 ### 安装与运行
 
 ```bash
 # 克隆项目
-git clone https://github.com/your-repo/xyzw-web-helper.git
-cd xyzw-web-helper
+git clone https://github.com/w1249178256/xyzw_web_helper.git
+cd xyzw_web_helper
 
 # 安装依赖
 pnpm install
@@ -159,7 +134,9 @@ pnpm run preview
 pnpm run dev      # 启动开发服务器 (端口3000)
 pnpm run build    # 构建生产版本
 pnpm run preview  # 预览生产构建
-pnpm run lint     # 代码检查和修复
+pnpm test         # 运行回归测试
+pnpm run lint     # 检查代码
+pnpm run lint:fix # 自动修复可处理的检查项
 pnpm run format   # 代码格式化
 ```
 
@@ -254,14 +231,11 @@ Cloudflare Pages 会自动识别 `dist/_worker.js` 并启用 Advanced Mode，无
 
 支持伏羲bin文件格式的Token批量导入。
 
-#### 导入步骤
-1. 进入 **Token管理** 页面
-2. 选择导入方式：
-   - **手动输入**：粘贴Base64编码的Token字符串
-   - **URL获取**：输入Token获取接口地址
-3. 系统自动解析和验证Token格式
-4. 设置角色名称和基本信息
-5. 保存到本地存储
+#### 导入与筛选
+
+在「账号管理」中打开导入弹窗，选择手动输入、URL、微信扫码、手机验证码、BIN 多角色或 BIN 单角色，按提示完成导入。
+
+账号列表和卡片视图共用勾选状态。输入账号名、区服或备注即可筛选。「选本页」只切换匹配的账号，筛选外已选的账号会计入批量进入游戏的总数。清除搜索后可以手动调整顺序。
 
 #### Token刷新功能
 - 通过URL方式导入的Token支持一键刷新
@@ -288,22 +262,7 @@ const decoded = bon.decode(receivedData);
 
 ### 4. 主题系统使用
 
-#### 主题切换功能
-- **位置**：在页面右上角可以找到圆形的主题切换按钮
-- **图标说明**：
-  - ☀️ 太阳图标：当前为浅色主题，点击切换到深色主题
-  - 🌙 月亮图标：当前为深色主题，点击切换到浅色主题
-- **自动记忆**：用户的主题选择会自动保存，下次访问时自动应用
-- **系统同步**：首次访问时会自动检测系统主题偏好
-
-#### 技术实现特点
-```javascript
-// 使用主题切换组件
-import ThemeToggle from '@/components/ThemeToggle.vue'
-import { useTheme } from '@/composables/useTheme'
-
-const { isDark, toggleTheme } = useTheme()
-```
+默认跟随系统。右上角的月亮按钮切到深色，太阳按钮切到浅色。要恢复自动切换，请在「个人设置 → 外观」选择「跟随系统」。同一浏览器下打开的同源标签页会同步主题选择。
 
 ### 5. 游戏功能使用
 
@@ -312,6 +271,10 @@ const { isDark, toggleTheme } = useTheme()
 - 日常任务完成状态检查
 - 奖励自动领取
 - 任务进度实时追踪
+
+#### 批量定时任务
+
+在「批量日常」新增定时任务并选择账号、任务和时间。请保持该页面打开。关闭页面、切换路由或浏览器休眠都可能导致错过执行时间。建议同一浏览器只打开一个批量任务页。
 
 #### 角色状态监控
 - 实时等级和经验显示
@@ -325,7 +288,7 @@ const { isDark, toggleTheme } = useTheme()
 
 **备份内容**：localStorage 的全部业务配置，加上 IndexedDB 的 `xyzw_token_db`（账号记录）与 `xyzw`（BIN 登录凭据）。`bin_data_*`、`ws_connection_*` 等可再生或瞬时数据不包含在内。
 
-**入口**：导航栏「备份恢复」、个人设置页「数据导出」，均下载 `xyzw_full_backup_YYYY-MM-DD.json`；Token 导入弹窗的「导入配置」只负责导入。
+从导航栏或个人设置打开「备份恢复」，点击「备份」下载 `xyzw_full_backup_YYYY-MM-DD.json`。账号导入弹窗中的「导入配置」也可以恢复备份。
 
 **恢复模式**：
 
@@ -344,42 +307,9 @@ const { isDark, toggleTheme } = useTheme()
 
 ## 🔧 配置说明
 
-### Vite配置 (vite.config.js)
+### Vite 配置
 
-```javascript
-export default defineConfig({
-  plugins: [vue()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@components': path.resolve(__dirname, 'src/components'),
-      '@utils': path.resolve(__dirname, 'src/utils'),
-      '@stores': path.resolve(__dirname, 'src/stores')
-    }
-  },
-  server: {
-    port: 3000,
-    proxy: {
-      '/api': {
-        target: 'http://xyzw.my',
-        changeOrigin: true
-      }
-    }
-  }
-});
-```
-
-### 环境变量
-
-```bash
-# .env.development
-VITE_API_BASE_URL=http://localhost:3000
-VITE_WS_URL=wss://game.xyzw.my/ws
-
-# .env.production
-VITE_API_BASE_URL=https://api.xyzw.my
-VITE_WS_URL=wss://game.xyzw.my/ws
-```
+[配置文件](vite.config.js) 将 `@` 指向 `src`，开发服务器默认使用端口 `3000`。Vue 组件按需引入，生产构建将 `worker.js` 输出为构建目录下的 `_worker.js`。
 
 ---
 
@@ -421,61 +351,11 @@ const decrypted = getEnc('x').decrypt(encrypted);
 
 ## 📦 项目结构详解
 
-### 状态管理架构
+### 页面入口与状态管理
 
-```javascript
-// tokenStore.js - 核心Token管理
-const useTokenStore = defineStore('tokens', () => {
-  const gameTokens = ref([]);           // Token列表
-  const selectedTokenId = ref(null);    // 当前选中Token
-  const wsConnections = ref({});        // WebSocket连接池
-  
-  // Token管理方法
-  const addToken = (tokenData) => { /* ... */ };
-  const updateToken = (id, updates) => { /* ... */ };
-  const removeToken = (id) => { /* ... */ };
-  
-  // WebSocket管理
-  const connectWebSocket = (tokenId) => { /* ... */ };
-  const disconnectWebSocket = (tokenId) => { /* ... */ };
-  
-  return { 
-    gameTokens, selectedTokenId, wsConnections,
-    addToken, updateToken, removeToken,
-    connectWebSocket, disconnectWebSocket
-  };
-});
-```
-
-### 路由守卫系统
-
-```javascript
-// router/index.js
-router.beforeEach((to, from, next) => {
-  const tokenStore = useTokenStore();
-  
-  if (to.meta.requiresToken && !tokenStore.hasTokens) {
-    next('/tokens'); // 重定向到Token管理页
-  } else {
-    next();
-  }
-});
-```
-
-### 组件通信模式
-
-```javascript
-// 父子组件通信
-// Parent.vue
-<TokenManager 
-  :tokens="tokens" 
-  @token-selected="handleTokenSelect"
-  @token-updated="handleTokenUpdate" />
-
-// 兄弟组件通信（通过Store）
-const tokenStore = useTokenStore();
-const gameData = computed(() => tokenStore.gameData);
-```
+- 在 [adminPages](src/router/routes.js) 注册管理页。桌面和移动导航使用同一份页面定义，旧书签由路由表重定向。
+- [导航守卫](src/router/index.js) 调用 navigationTarget。缺少账号时，受限页面会转到账号管理。已有选中账号时，首页会转到控制台。实时盐场入口还检查开放时间。
+- [账号仓库](src/stores/tokenStore.ts) 管理当前账号。账号行通过事件通知父页面处理操作，单账号任务在切换时重置界面状态。个人设置中的「旧版数据管理」仅在展开时加载。
 
 ---
 
@@ -510,10 +390,9 @@ const autoDecrypt = (data) => {
 ## 🚀 性能优化
 
 ### 前端优化
-- **代码分割**：路由级别的懒加载
-- **Tree Shaking**：自动删除未使用代码
-- **资源压缩**：Gzip压缩和资源优化
-- **缓存策略**：智能缓存Token和游戏数据
+
+- 路由按访问加载，游戏功能页进一步按分区加载组件。首次打开排行榜时才请求对应榜单代码。
+- 同一账号切换分区时复用已打开的面板，切换账号时清理旧面板。实时地图有独立的挂载与卸载逻辑。
 
 ### WebSocket优化
 - **连接池**：复用WebSocket连接

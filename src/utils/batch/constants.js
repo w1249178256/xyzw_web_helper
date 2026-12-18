@@ -68,82 +68,81 @@ export function migrateScheduledTasks(tasks) {
 
 // 可用的定时任务列表
 export const availableTasks = [
-  { label: "日常任务", value: "startBatch" },
-  { label: "领取挂机", value: "claimHangUpRewards" },
-  { label: "一键加钟", value: "batchAddHangUpTime" },
-  { label: "重置罐子", value: "resetBottles" },
-  { label: "一键领取罐子", value: "batchlingguanzi" },
-  { label: "一键爬塔", value: "climbTower" },
-  { label: "一键爬怪异塔", value: "climbWeirdTower" },
-  { label: "一键答题", value: "batchStudy" },
-  { label: "批量开箱", value: "batchOpenBox" },
-  { label: "按积分开箱", value: "batchOpenBoxByPoints" },
-  { label: "领取宝箱积分", value: "batchClaimBoxPointReward" },
-  { label: "批量钓鱼", value: "batchFish" },
-  { label: "批量招募", value: "batchRecruit" },
-  { label: "一键使用兑换码", value: "batchRedeemCodes" },
-  { label: "一键梦境", value: "batchmengjing" },
-  { label: "一键俱乐部签到", value: "batchclubsign" },
-  { label: "营地挑战", value: "batchCampChallenge" },
-  { label: "营地挑战宠物", value: "batchCampChallengePet" },
-  { label: "领取营地任务奖励", value: "batchCampClaimTasks" },
-  { label: "批量申请俱乐部", value: "batchApplyLegion" },
-  { label: "一键竞技场战斗3次", value: "batcharenafight" },
-  { label: "一键钓鱼补齐", value: "batchTopUpFish" },
-  { label: "一键竞技场补齐", value: "batchTopUpArena" },
-  { label: "一键领取怪异塔免费道具", value: "batchClaimFreeEnergy" },
-  { label: "一键换皮闯关", value: "skinChallenge" },
-  { label: "一键购买四圣碎片", value: "legion_storebuygoods" },
-  { label: "一键配置黑市采购清单", value: "store_syncpurchaseconfig" },
-  { label: "一键黑市采购", value: "store_purchase" },
-  { label: "免费领取珍宝阁", value: "collection_claimfreereward" },
-  { label: "批量领取功法残卷", value: "batchLegacyClaim" },
-  { label: "批量赠送功法残卷", value: "batchLegacyGiftSendEnhanced" },
-  { label: "一键使用怪异塔道具", value: "batchUseItems" },
-  { label: "一键怪异塔合成", value: "batchMergeItems" },
-  { label: "一键怪异塔领取+使用+合成", value: "batchUseAndMergeItems" },
-  { label: "一键领取蟠桃园任务", value: "batchClaimPeachTasks" },
-  { label: "一键扫荡灯神", value: "batchGenieSweep" },
-  { label: "一键购买梦境商品", value: "batchBuyDreamItems" },
-  { label: "一键玄武赐福", value: "batchXuanwuBlessing" },
+  { label: "日常任务", value: "startBatch", group: "daily" },
+  { label: "领取挂机", value: "claimHangUpRewards", group: "daily" },
+  { label: "一键加钟", value: "batchAddHangUpTime", group: "daily" },
+  { label: "重置罐子", value: "resetBottles", group: "daily" },
+  { label: "一键领取罐子", value: "batchlingguanzi", group: "daily" },
+  { label: "一键爬塔", value: "climbTower", group: "dungeon" },
+  { label: "一键爬怪异塔", value: "climbWeirdTower", group: "weirdTower" },
+  { label: "一键答题", value: "batchStudy", group: "daily" },
+  { label: "批量开箱", value: "batchOpenBox", group: "resource" },
+  { label: "按积分开箱", value: "batchOpenBoxByPoints", group: "resource" },
+  {
+    label: "领取宝箱积分",
+    value: "batchClaimBoxPointReward",
+    group: "resource",
+  },
+  { label: "批量钓鱼", value: "batchFish", group: "resource" },
+  { label: "批量招募", value: "batchRecruit", group: "resource" },
+  { label: "一键使用兑换码", value: "batchRedeemCodes", group: "resource" },
+  { label: "一键梦境", value: "batchmengjing", group: "dungeon" },
+  { label: "一键俱乐部签到", value: "batchclubsign", group: "daily" },
+  { label: "营地挑战", value: "batchCampChallenge", group: "daily" },
+  { label: "营地挑战宠物", value: "batchCampChallengePet", group: "daily" },
+  { label: "领取营地任务奖励", value: "batchCampClaimTasks", group: "daily" },
+  { label: "批量申请俱乐部", value: "batchApplyLegion", group: "daily" },
+  { label: "一键竞技场战斗3次", value: "batcharenafight", group: "daily" },
+  { label: "一键钓鱼补齐", value: "batchTopUpFish", group: "monthly" },
+  { label: "一键竞技场补齐", value: "batchTopUpArena", group: "monthly" },
+  {
+    label: "一键领取怪异塔免费道具",
+    value: "batchClaimFreeEnergy",
+    group: "weirdTower",
+  },
+  { label: "一键换皮闯关", value: "skinChallenge", group: "dungeon" },
+  {
+    label: "一键购买四圣碎片",
+    value: "legion_storebuygoods",
+    group: "resource",
+  },
+  {
+    label: "一键配置黑市采购清单",
+    value: "store_syncpurchaseconfig",
+    group: "daily",
+  },
+  { label: "一键黑市采购", value: "store_purchase", group: "daily" },
+  {
+    label: "免费领取珍宝阁",
+    value: "collection_claimfreereward",
+    group: "daily",
+  },
+  { label: "批量领取功法残卷", value: "batchLegacyClaim", group: "legacy" },
+  {
+    label: "批量赠送功法残卷",
+    value: "batchLegacyGiftSendEnhanced",
+    group: "legacy",
+  },
+  { label: "一键使用怪异塔道具", value: "batchUseItems", group: "weirdTower" },
+  { label: "一键怪异塔合成", value: "batchMergeItems", group: "weirdTower" },
+  {
+    label: "一键怪异塔领取+使用+合成",
+    value: "batchUseAndMergeItems",
+    group: "weirdTower",
+  },
+  {
+    label: "一键领取蟠桃园任务",
+    value: "batchClaimPeachTasks",
+    group: "dungeon",
+  },
+  { label: "一键扫荡灯神", value: "batchGenieSweep", group: "daily" },
+  { label: "一键购买梦境商品", value: "batchBuyDreamItems", group: "dungeon" },
+  { label: "一键玄武赐福", value: "batchXuanwuBlessing", group: "daily" },
 ];
 
 // 月度任务目标
 export const FISH_TARGET = 320;
 export const ARENA_TARGET = 240;
-
-// 任务表列配置
-export const taskColumns = [
-  { title: "任务名称", key: "name", width: 150 },
-  { title: "运行类型", key: "runType", width: 100 },
-  {
-    title: "运行时间",
-    key: "runTime",
-    width: 150,
-    render: (row) => {
-      return row.runType === "daily" ? row.runTime : row.cronExpression;
-    },
-  },
-  {
-    title: "选中账号",
-    key: "selectedTokens",
-    width: 150,
-    render: (row) => `${row.selectedTokens.length} 个`,
-  },
-  {
-    title: "选中任务",
-    key: "selectedTasks",
-    width: 150,
-    render: (row) => `${row.selectedTasks.length} 个`,
-  },
-  {
-    title: "状态",
-    key: "enabled",
-    width: 80,
-    render: (row) => (row.enabled ? "启用" : "禁用"),
-  },
-  { title: "操作", key: "actions", width: 150 },
-];
 
 // 默认设置
 export const defaultSettings = {
@@ -178,21 +177,6 @@ export const defaultBatchSettings = {
   maxLogEntries: 1000,
   cdkCodes: "",
   cdkPlatformType: "h5",
-};
-
-// 默认模板
-export const defaultTemplate = {
-  arenaFormation: 1,
-  towerFormation: 1,
-  bossFormation: 1,
-  bossTimes: 2,
-  claimBottle: true,
-  payRecruit: true,
-  openBox: true,
-  arenaEnable: true,
-  claimHangUp: true,
-  claimEmail: true,
-  blackMarketPurchase: true,
 };
 
 // 默认任务表单

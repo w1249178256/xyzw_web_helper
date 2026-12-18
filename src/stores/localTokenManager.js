@@ -457,10 +457,12 @@ export const useLocalTokenStore = defineStore("localToken", () => {
 
       // 清理过期token（会同步更新 DB）
       cleanExpiredTokens();
+      return true;
     } catch (e) {
       console.warn("初始化Token管理器失败，回退为空:", e);
       userToken.value = null;
       gameTokens.value = {};
+      return false;
     }
   };
 

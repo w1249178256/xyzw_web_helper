@@ -19,34 +19,27 @@
             style="display: flex; align-items: center; gap: 16px"
           >
             <h2>批量日常任务</h2>
-            <div
-              class="header-info-bar"
-              style="
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                padding: 8px 12px;
-                background-color: #f8f9fa;
-                border-radius: 8px;
-                border: 1px solid #e9ecef;
-              "
-            >
-              <div style="font-size: 14px; color: #495057">
+            <div class="header-info-bar">
+              <div style="font-size: 14px; color: var(--text-secondary)">
                 共 {{ scheduledTasks.length }} 个定时任务
               </div>
               <div
                 v-if="shortestCountdownTask"
-                style="font-size: 14px; font-weight: 500; color: #1677ff"
+                style="
+                  font-size: 14px;
+                  font-weight: 500;
+                  color: var(--primary-color);
+                "
               >
-                即将执行：{{ shortestCountdownTask.task.name }} ({{
-                  shortestCountdownTask.countdown.formatted
+                即将执行：{{ shortestCountdownTask.name }} ({{
+                  taskCountdowns[shortestCountdownTask.id].formatted
                 }})
               </div>
-              <div v-else style="font-size: 14px; color: #6c757d">
-                暂无定时任务
+              <div v-else style="font-size: 14px; color: var(--text-secondary)">
+                {{ scheduledTasks.length ? "暂无待执行任务" : "暂无定时任务" }}
               </div>
               <div class="header-info-buttons" style="display: flex; gap: 8px">
-                <n-button type="primary" size="small" @click="openTaskModal">
+                <n-button type="primary" size="small" @click="openTaskModal()">
                   新增定时任务
                 </n-button>
                 <n-button size="small" @click="showTasksModal = true">
@@ -78,36 +71,25 @@
               </div>
             </div>
           </div>
-          <div
-            class="header-action-bar"
-            style="
-              display: flex;
-              align-items: center;
-              gap: 12px;
-              padding: 8px 12px;
-              background-color: #f8f9fa;
-              border-radius: 8px;
-              border: 1px solid #e9ecef;
-            "
-          >
+          <div class="header-action-bar">
             <n-button
               type="primary"
               @click="startBatch"
-              :disabled="isRunning || selectedTokens.length === 0"
+              :disabled="batchBusy || selectedTokens.length === 0"
               size="medium"
             >
-              {{ isRunning ? "执行中..." : "开始执行" }}
+              {{ batchBusy ? "执行中..." : "开始执行" }}
             </n-button>
             <n-button
               @click="stopBatch"
-              :disabled="!isRunning"
+              :disabled="!batchBusy"
               type="error"
               size="medium"
             >
               停止
             </n-button>
             <n-button
-              @click="openTemplateManagerModal"
+              @click="showTemplateManagerModal = true"
               type="info"
               size="medium"
             >
@@ -142,11 +124,14 @@
                     margin-bottom: 12px;
                   "
                 >
-                  <label style="font-weight: 500; color: #333">分组选择</label>
+                  <label style="font-weight: 500; color: var(--text-primary)"
+                    >分组选择</label
+                  >
                   <n-button
                     size="small"
                     type="error"
                     text
+                    :disabled="batchBusy"
                     @click="clearAllGroupSelection"
                   >
                     一键清除所有分组选择
@@ -156,7 +141,7 @@
                   <div
                     v-for="group in tokenGroups"
                     :key="group.id"
-                    @click="toggleGroupSelection(group.id)"
+                    @click="!batchBusy && toggleGroupSelection(group.id)"
                     :style="{
                       padding: '8px 12px',
                       borderRadius: '6px',
@@ -194,8 +179,8 @@
                   管理分组
                 </n-button>
                 <span
-                  v-if="selectedGroups.length > 0"
-                  style="font-size: 12px; color: #86909c"
+                  v-if="selectedGroups.length > 0 && !scheduledAccounts"
+                  style="font-size: 12px; color: var(--text-secondary)"
                 >
                   已选择 {{ selectedGroups.length }} 个分组，包含
                   {{ selectedTokens.length }} 个账号
@@ -204,51 +189,39 @@
             </n-space>
           </div>
 
-          <!-- 排序按钮组 -->
-          <div class="sort-buttons" style="margin-bottom: 12px">
-            <n-space align="center">
-              <n-button-group size="small">
-                <n-button
-                  @click="toggleSort('name')"
-                  :type="sortConfig.field === 'name' ? 'primary' : 'default'"
-                >
-                  名称 {{ getSortIcon("name") }}
-                </n-button>
-                <n-button
-                  @click="toggleSort('server')"
-                  :type="sortConfig.field === 'server' ? 'primary' : 'default'"
-                >
-                  服务器 {{ getSortIcon("server") }}
-                </n-button>
-                <n-button
-                  @click="toggleSort('createdAt')"
-                  :type="
-                    sortConfig.field === 'createdAt' ? 'primary' : 'default'
-                  "
-                >
-                  创建时间 {{ getSortIcon("createdAt") }}
-                </n-button>
-                <n-button
-                  @click="toggleSort('lastUsed')"
-                  :type="
-                    sortConfig.field === 'lastUsed' ? 'primary' : 'default'
-                  "
-                >
-                  最后使用 {{ getSortIcon("lastUsed") }}
-                </n-button>
-              </n-button-group>
-            </n-space>
-          </div>
+          <n-space
+            class="sort-buttons"
+            role="group"
+            aria-label="账号排序"
+            :size="6"
+            style="margin-bottom: 12px"
+          >
+            <n-button
+              v-for="field in sortFields"
+              :key="field.value"
+              size="small"
+              :aria-pressed="sortConfig.field === field.value"
+              :type="sortConfig.field === field.value ? 'primary' : 'default'"
+              @click="toggleSort(field.value)"
+            >
+              {{ field.label }} {{ getSortIcon(field.value) }}
+            </n-button>
+          </n-space>
 
           <n-space vertical>
             <n-checkbox
+              :disabled="batchBusy"
               :checked="isAllSelected"
               :indeterminate="isIndeterminate"
               @update:checked="handleSelectAll"
             >
               全选
             </n-checkbox>
-            <n-checkbox-group v-model:value="selectedTokens">
+            <n-checkbox-group
+              :value="selectedTokens"
+              @update:value="updateSelection"
+              :disabled="batchBusy"
+            >
               <n-grid
                 :x-gap="12"
                 :y-gap="8"
@@ -325,49 +298,49 @@
                 <n-button
                   size="small"
                   @click="claimHangUpRewards"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   领取挂机
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchAddHangUpTime"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键加钟
                 </n-button>
                 <n-button
                   size="small"
                   @click="resetBottles"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   重置罐子
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchlingguanzi"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键领取罐子
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchclubsign"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键俱乐部签到
                 </n-button>
                 <n-button
                   size="small"
                   @click="openApplyLegionModal"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量申请俱乐部
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchStudy"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键答题
                 </n-button>
@@ -375,7 +348,7 @@
                   size="small"
                   @click="batcharenafight"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isarenaActivityOpen
                   "
@@ -385,28 +358,28 @@
                 <n-button
                   size="small"
                   @click="store_syncpurchaseconfig"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键配置黑市清单
                 </n-button>
                 <n-button
                   size="small"
                   @click="store_purchase"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键黑市采购
                 </n-button>
                 <n-button
                   size="small"
                   @click="collection_claimfreereward"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键领取珍宝阁
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchGenieSweep"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键灯神扫荡
                 </n-button>
@@ -418,7 +391,7 @@
                 >
                   <n-button
                     size="small"
-                    :disabled="isRunning || selectedTokens.length === 0"
+                    :disabled="batchBusy || selectedTokens.length === 0"
                   >
                     营地挑战({{ campChallengeModeLabel }})
                   </n-button>
@@ -426,7 +399,7 @@
                 <n-button
                   size="small"
                   @click="batchXuanwuBlessing"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键玄武赐福
                 </n-button>
@@ -437,7 +410,7 @@
                 <n-button
                   size="small"
                   @click="climbTower"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键爬塔
                 </n-button>
@@ -445,7 +418,7 @@
                   size="small"
                   @click="batchmengjing"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !ismengjingActivityOpen
                   "
@@ -455,14 +428,14 @@
                 <n-button
                   size="small"
                   @click="skinChallenge"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键换皮闯关
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchClaimPeachTasks"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键领取蟠桃园任务
                 </n-button>
@@ -470,7 +443,7 @@
                   size="small"
                   @click="batchBuyDreamItems"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !ismengjingActivityOpen
                   "
@@ -485,27 +458,27 @@
                 >
                   <n-button
                     size="small"
-                    :disabled="isRunning || selectedTokens.length === 0"
+                    :disabled="batchBusy || selectedTokens.length === 0"
                   >
                     一键竞猜({{ footballPickLabel }})
                   </n-button>
                 </n-popselect>
                 <n-button
                   size="small"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                   @click="batchApexGuess()"
                 >
                   逐鹿盐山竞猜
                 </n-button>
                 <n-button
                   size="small"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                   @click="batchAppointPkRoom"
                   >预约当前赛事</n-button
                 >
                 <n-button
                   size="small"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                   @click="batchApexClaimTasks"
                   >领取赛事奖励</n-button
                 >
@@ -521,14 +494,14 @@
                   :precision="0"
                   :show-button="false"
                   placeholder="次数"
-                  :disabled="isRunning"
+                  :disabled="batchBusy"
                 />
                 <span class="weird-tower-count-unit">次</span>
                 <n-button
                   size="small"
                   @click="climbWeirdTower"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWeirdTowerActivityOpen
                   "
@@ -539,7 +512,7 @@
                   size="small"
                   @click="batchUseAndMergeItems"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWeirdTowerActivityOpen
                   "
@@ -550,7 +523,7 @@
                   size="small"
                   @click="batchUseItems"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWeirdTowerActivityOpen
                   "
@@ -561,7 +534,7 @@
                   size="small"
                   @click="batchMergeItems"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWeirdTowerActivityOpen
                   "
@@ -572,7 +545,7 @@
                   size="small"
                   @click="batchClaimFreeEnergy"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWeirdTowerActivityOpen
                   "
@@ -586,77 +559,77 @@
                 <n-button
                   size="small"
                   @click="openHelperModal('box')"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量开箱
                 </n-button>
                 <n-button
                   size="small"
                   @click="openHelperModal('pointsBox')"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   按积分开箱
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchClaimBoxPointReward"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   领取宝箱积分
                 </n-button>
                 <n-button
                   size="small"
                   @click="openHelperModal('fish')"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量钓鱼
                 </n-button>
                 <n-button
                   size="small"
                   @click="openHelperModal('recruit')"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量招募
                 </n-button>
                 <n-button
                   size="small"
                   @click="openRedeemCodeModal"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键使用兑换码
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchHeroUpgrade"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键英雄升星
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchBookUpgrade"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键图鉴升星
                 </n-button>
                 <n-button
                   size="small"
                   @click="batchClaimStarRewards"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键领取图鉴奖励
                 </n-button>
                 <n-button
                   size="small"
                   @click="legion_storebuygoods"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键购买四圣碎片
                 </n-button>
                 <n-button
                   size="small"
                   @click="legionStoreBuySkinCoins"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键购买俱乐部5皮肤币
                 </n-button>
@@ -667,14 +640,14 @@
                 <n-button
                   size="small"
                   @click="batchLegacyClaim"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量功法残卷领取
                 </n-button>
                 <n-button
                   size="small"
                   @click="showLegacyGiftModal = true"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   批量功法残卷赠送
                 </n-button>
@@ -685,7 +658,7 @@
                 <n-button
                   size="small"
                   @click="batchTopUpFish"
-                  :disabled="isRunning || selectedTokens.length === 0"
+                  :disabled="batchBusy || selectedTokens.length === 0"
                 >
                   一键钓鱼补齐
                 </n-button>
@@ -693,7 +666,7 @@
                   size="small"
                   @click="batchTopUpArena"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isarenaActivityOpen
                   "
@@ -704,7 +677,7 @@
                   size="small"
                   @click="openWarGuessModal"
                   :disabled="
-                    isRunning ||
+                    batchBusy ||
                     selectedTokens.length === 0 ||
                     !isWarGuessActivityOpen
                   "
@@ -730,7 +703,11 @@
                     : "执行日志"
                 }}
                 <span
-                  style="margin-left: 12px; font-size: 12px; color: #86909c"
+                  style="
+                    margin-left: 12px;
+                    font-size: 12px;
+                    color: var(--text-secondary);
+                  "
                 >
                   {{ logs.length }}/{{ batchSettings.maxLogEntries || 1000 }}
                 </span>
@@ -849,379 +826,12 @@
       </div>
     </n-modal>
 
-    <!-- Task Template Modal -->
-    <n-modal
-      v-model:show="showTaskTemplateModal"
-      preset="card"
-      :title="currentTemplateId ? '编辑任务模板' : '任务模板设置'"
-      style="width: 90%; max-width: 400px"
-    >
-      <div class="settings-content">
-        <div class="settings-grid">
-          <div class="setting-item">
-            <label class="setting-label">模板名称</label>
-            <n-input
-              v-model:value="currentTemplateName"
-              placeholder="请输入模板名称"
-              size="small"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">竞技场阵容</label>
-            <n-select
-              v-model:value="currentTemplate.arenaFormation"
-              :options="formationOptions"
-              size="small"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">爬塔阵容</label>
-            <n-select
-              v-model:value="currentTemplate.towerFormation"
-              :options="formationOptions"
-              size="small"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">BOSS阵容</label>
-            <n-select
-              v-model:value="currentTemplate.bossFormation"
-              :options="formationOptions"
-              size="small"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">BOSS次数</label>
-            <n-select
-              v-model:value="currentTemplate.bossTimes"
-              :options="bossTimesOptions"
-              size="small"
-            />
-          </div>
-          <div class="setting-switches">
-            <div class="switch-row">
-              <span class="switch-label">领罐子</span
-              ><n-switch v-model:value="currentTemplate.claimBottle" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">领挂机</span
-              ><n-switch v-model:value="currentTemplate.claimHangUp" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">竞技场</span
-              ><n-switch v-model:value="currentTemplate.arenaEnable" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">开宝箱</span
-              ><n-switch v-model:value="currentTemplate.openBox" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">领取邮件奖励</span
-              ><n-switch v-model:value="currentTemplate.claimEmail" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">黑市购买物品</span
-              ><n-switch v-model:value="currentTemplate.blackMarketPurchase" />
-            </div>
-            <div class="switch-row">
-              <span class="switch-label">付费招募</span
-              ><n-switch v-model:value="currentTemplate.payRecruit" />
-            </div>
-          </div>
-        </div>
-        <div class="modal-actions" style="margin-top: 20px; text-align: right">
-          <n-button
-            @click="showTaskTemplateModal = false"
-            style="margin-right: 12px"
-            >取消</n-button
-          >
-          <n-button @click="saveTaskTemplate" type="primary">保存模板</n-button>
-        </div>
-      </div>
-    </n-modal>
-
-    <!-- Apply Template Modal -->
-    <n-modal
-      v-model:show="showApplyTemplateModal"
-      preset="card"
-      title="应用任务模板"
-      style="width: 90%; max-width: 600px"
-    >
-      <div class="settings-content">
-        <div class="settings-grid">
-          <div class="setting-item">
-            <label class="setting-label">选择模板</label>
-            <n-select
-              v-model:value="selectedTemplateId"
-              :options="taskTemplates"
-              label-field="name"
-              value-field="id"
-              placeholder="请选择要应用的模板"
-              size="small"
-              style="width: 100%"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">选择账号</label>
-
-            <!-- 分组快速选择 -->
-            <div
-              style="
-                margin-bottom: 12px;
-                border-bottom: 1px solid #eee;
-                padding-bottom: 8px;
-              "
-            >
-              <div style="font-size: 12px; color: #86909c; margin-bottom: 8px">
-                快速选择分组：
-              </div>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                <n-button
-                  v-for="group in tokenGroups"
-                  :key="group.id"
-                  size="small"
-                  @click="
-                    () => {
-                      const groupTokenIds = getValidGroupTokenIds(group.id);
-                      groupTokenIds.forEach((id) => {
-                        if (!selectedTokensForApply.includes(id)) {
-                          selectedTokensForApply.push(id);
-                        }
-                      });
-                    }
-                  "
-                  :style="{
-                    borderColor: group.color,
-                    color: group.color,
-                  }"
-                  ghost
-                >
-                  {{ group.name }}
-                </n-button>
-                <div
-                  v-if="tokenGroups.length === 0"
-                  style="font-size: 12px; color: #ccc"
-                >
-                  暂无分组
-                </div>
-              </div>
-            </div>
-
-            <n-checkbox
-              :checked="isAllSelectedForApply"
-              :indeterminate="isIndeterminateForApply"
-              @update:checked="handleSelectAllForApply"
-            >
-              全选
-            </n-checkbox>
-            <n-checkbox-group
-              v-model:value="selectedTokensForApply"
-              style="margin-top: 8px"
-            >
-              <n-grid :cols="2" :x-gap="12" :y-gap="8">
-                <n-grid-item
-                  v-for="gameToken in sortedTokens"
-                  :key="gameToken.id"
-                >
-                  <n-checkbox :value="gameToken.id">{{
-                    gameToken.name
-                  }}</n-checkbox>
-                </n-grid-item>
-              </n-grid>
-            </n-checkbox-group>
-          </div>
-        </div>
-        <div class="modal-actions" style="margin-top: 20px; text-align: right">
-          <n-button @click="showApplyTemplateModal = false">取消</n-button>
-          <n-button
-            @click="applyTemplate"
-            type="success"
-            :disabled="
-              !selectedTemplateId || selectedTokensForApply.length === 0
-            "
-            >应用模板</n-button
-          >
-        </div>
-      </div>
-    </n-modal>
-
-    <!-- Template Manager Modal -->
-    <n-modal
+    <TemplateManagerModal
       v-model:show="showTemplateManagerModal"
-      preset="card"
-      title="任务模板管理"
-      style="width: 90%; max-width: 800px"
-    >
-      <div class="settings-content">
-        <div
-          class="modal-header-actions"
-          style="
-            margin-bottom: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <div>
-            <n-button type="primary" @click="openNewTemplateModal"
-              >新增模板</n-button
-            >
-            <n-button
-              @click="openApplyTemplateModal"
-              type="success"
-              style="margin-left: 8px"
-              >应用模板</n-button
-            >
-            <n-button
-              @click="openAccountTemplateModal"
-              type="info"
-              style="margin-left: 8px"
-              >查看账号模板引用</n-button
-            >
-          </div>
-          <n-input placeholder="搜索模板" size="small" style="width: 200px" />
-        </div>
-
-        <!-- Template List -->
-        <div
-          class="template-list"
-          style="max-height: 400px; overflow-y: auto; margin-bottom: 16px"
-        >
-          <n-card
-            v-for="template in filteredTaskTemplates"
-            :key="template.id"
-            size="small"
-            style="margin-bottom: 12px"
-          >
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-              "
-            >
-              <div>
-                <h4 style="margin: 0; margin-bottom: 8px">
-                  {{ template.name }}
-                </h4>
-                <div style="font-size: 12px; color: #86909c">
-                  创建时间: {{ new Date(template.createdAt).toLocaleString() }}
-                  <span v-if="template.updatedAt"
-                    >, 更新时间:
-                    {{ new Date(template.updatedAt).toLocaleString() }}</span
-                  >
-                </div>
-              </div>
-              <div style="display: flex; gap: 8px">
-                <n-button size="small" @click="openEditTemplateModal(template)"
-                  >编辑</n-button
-                >
-                <n-button
-                  size="small"
-                  type="error"
-                  @click="deleteTaskTemplate(template.id)"
-                  >删除</n-button
-                >
-              </div>
-            </div>
-          </n-card>
-          <div
-            v-if="filteredTaskTemplates.length === 0"
-            style="text-align: center; padding: 24px; color: #86909c"
-          >
-            暂无模板
-          </div>
-        </div>
-
-        <!-- Actions -->
-        <div class="modal-actions" style="margin-top: 20px; text-align: right">
-          <n-button @click="showTemplateManagerModal = false">关闭</n-button>
-        </div>
-      </div>
-    </n-modal>
-
-    <!-- Account Template References Modal -->
-    <n-modal
-      v-model:show="showAccountTemplateModal"
-      preset="card"
-      title="账号模板引用查看"
-      style="width: 90%; max-width: 800px"
-    >
-      <div class="settings-content">
-        <div
-          class="modal-header-actions"
-          style="
-            margin-bottom: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <div>
-            <span>共 {{ filteredAccountTemplates.length }} 个账号</span>
-          </div>
-          <div style="display: flex; gap: 8px; align-items: center">
-            <label style="font-size: 12px; color: #86909c">按模板筛选:</label>
-            <n-select
-              v-model:value="selectedTemplateForFilter"
-              :options="taskTemplates"
-              label-field="name"
-              value-field="id"
-              placeholder="全部模板"
-              size="small"
-              @update:value="filterAccountTemplates"
-              style="width: 180px"
-            />
-          </div>
-        </div>
-
-        <!-- Account Template List -->
-        <div
-          class="account-template-list"
-          style="max-height: 400px; overflow-y: auto; margin-bottom: 16px"
-        >
-          <n-card
-            v-for="item in filteredAccountTemplates"
-            :key="item.tokenId"
-            size="small"
-            style="margin-bottom: 12px"
-          >
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-              "
-            >
-              <div>
-                <h4 style="margin: 0; margin-bottom: 4px">
-                  {{ item.tokenName }}
-                </h4>
-              </div>
-              <div>
-                <n-tag
-                  :type="item.templateId ? 'success' : 'default'"
-                  size="small"
-                >
-                  {{ item.templateName }}
-                </n-tag>
-              </div>
-            </div>
-          </n-card>
-          <div
-            v-if="filteredAccountTemplates.length === 0"
-            style="text-align: center; padding: 24px; color: #86909c"
-          >
-            暂无账号数据
-          </div>
-        </div>
-
-        <!-- Actions -->
-        <div class="modal-actions" style="margin-top: 20px; text-align: right">
-          <n-button @click="showAccountTemplateModal = false">关闭</n-button>
-        </div>
-      </div>
-    </n-modal>
+      :tokens="sortedTokens"
+      :groups="tokenGroups"
+      :get-members="getValidGroupTokenIds"
+    />
 
     <!-- Legacy Gift Modal -->
     <n-modal
@@ -1275,10 +885,10 @@
             <div
               class="recipient-info"
               style="
-                background: #f7f8fa;
+                background: var(--bg-tertiary);
                 padding: 16px;
                 border-radius: 8px;
-                border: 1px solid #e5e7eb;
+                border: 1px solid var(--border-light);
                 display: flex;
                 align-items: flex-start;
                 gap: 16px;
@@ -1371,7 +981,7 @@
                     margin-bottom: 12px;
                     font-size: 18px;
                     font-weight: bold;
-                    color: #1d2129;
+                    color: var(--text-primary);
                     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
                   "
                 >
@@ -1390,7 +1000,7 @@
                       class="info-label"
                       style="
                         font-size: 12px;
-                        color: #86909c;
+                        color: var(--text-secondary);
                         margin-bottom: 2px;
                       "
                     >
@@ -1398,7 +1008,11 @@
                     </div>
                     <div
                       class="info-value"
-                      style="font-size: 14px; font-weight: 500; color: #1d2129"
+                      style="
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: var(--text-primary);
+                      "
                     >
                       {{ recipientInfo.roleId }}
                     </div>
@@ -1408,7 +1022,7 @@
                       class="info-label"
                       style="
                         font-size: 12px;
-                        color: #86909c;
+                        color: var(--text-secondary);
                         margin-bottom: 2px;
                       "
                     >
@@ -1416,7 +1030,11 @@
                     </div>
                     <div
                       class="info-value"
-                      style="font-size: 14px; font-weight: 500; color: #1d2129"
+                      style="
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: var(--text-primary);
+                      "
                     >
                       {{ recipientInfo.serverName }}
                     </div>
@@ -1426,7 +1044,7 @@
                       class="info-label"
                       style="
                         font-size: 12px;
-                        color: #86909c;
+                        color: var(--text-secondary);
                         margin-bottom: 2px;
                       "
                     >
@@ -1434,7 +1052,11 @@
                     </div>
                     <div
                       class="info-value"
-                      style="font-size: 16px; font-weight: 600; color: #667eea"
+                      style="
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: var(--primary-color);
+                      "
                     >
                       {{ recipientInfo.power }} {{ recipientInfo.powerUnit }}
                     </div>
@@ -1444,7 +1066,7 @@
                       class="info-label"
                       style="
                         font-size: 12px;
-                        color: #86909c;
+                        color: var(--text-secondary);
                         margin-bottom: 2px;
                       "
                     >
@@ -1452,7 +1074,11 @@
                     </div>
                     <div
                       class="info-value"
-                      style="font-size: 14px; font-weight: 500; color: #1d2129"
+                      style="
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: var(--text-primary);
+                      "
                     >
                       {{ recipientInfo.legionName || "无" }}
                     </div>
@@ -1462,7 +1088,7 @@
                       class="info-label"
                       style="
                         font-size: 12px;
-                        color: #86909c;
+                        color: var(--text-secondary);
                         margin-bottom: 2px;
                       "
                     >
@@ -1470,7 +1096,11 @@
                     </div>
                     <div
                       class="info-value"
-                      style="font-size: 14px; font-weight: 500; color: #1d2129"
+                      style="
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: var(--text-primary);
+                      "
                     >
                       {{ recipientInfo.legionId || "无" }}
                     </div>
@@ -1774,361 +1404,26 @@
       </div>
     </n-modal>
 
-    <!-- Tasks List Modal -->
-    <n-modal
+    <ScheduleListModal
       v-model:show="showTasksModal"
-      preset="card"
-      title="定时任务列表"
-      style="width: 90%; max-width: 800px"
-    >
-      <div class="tasks-list" style="max-height: 600px; overflow-y: auto">
-        <div
-          v-for="task in scheduledTasks"
-          :key="task.id"
-          class="task-item"
-          style="
-            margin-bottom: 16px;
-            padding: 12px;
-            border: 1px solid #e5e7eb;
-            border-radius: 8px;
-          "
-        >
-          <div
-            style="
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              margin-bottom: 8px;
-            "
-          >
-            <div style="font-weight: bold">{{ task.name }}</div>
-            <n-switch
-              v-model:value="task.enabled"
-              @update:value="toggleTaskEnabled(task.id, $event)"
-            >
-            </n-switch>
-          </div>
-          <div style="margin-bottom: 4px">
-            <span style="color: #6b7280">运行类型：</span>
-            <span>{{
-              task.runType === "daily" ? "每天固定时间" : "Cron表达式"
-            }}</span>
-          </div>
-          <div style="margin-bottom: 4px">
-            <span style="color: #6b7280">运行时间：</span>
-            <span>{{
-              task.runType === "daily" ? task.runTime : task.cronExpression
-            }}</span>
-          </div>
-          <div style="margin-bottom: 4px">
-            <span style="color: #6b7280">下次执行：</span>
-            <span
-              :style="{
-                fontWeight: 'bold',
-                color: taskCountdowns[task.id]?.isNearExecution
-                  ? '#ff4d4f'
-                  : '#1677ff',
-              }"
-            >
-              {{
-                task.enabled
-                  ? taskCountdowns[task.id]?.formatted || "计算中..."
-                  : "已禁用"
-              }}
-            </span>
-          </div>
-          <div style="margin-bottom: 4px">
-            <span style="color: #6b7280">选中账号：</span>
-            <span>{{ task.selectedTokens.length }} 个</span>
-          </div>
-          <div style="margin-bottom: 8px">
-            <span style="color: #6b7280">选中任务：</span>
-            <span>{{ task.selectedTasks.length }} 个</span>
-          </div>
-          <div style="display: flex; gap: 8px">
-            <n-button size="tiny" @click="editTask(task)"> 编辑 </n-button>
-            <n-button size="tiny" type="error" @click="deleteTask(task.id)">
-              删除
-            </n-button>
-            <n-button
-              size="tiny"
-              type="info"
-              secondary
-              :loading="executingTaskIds.includes(task.id)"
-              @click="manualExecuteTask(task)"
-            >
-              立即执行
-            </n-button>
-          </div>
-        </div>
-        <div
-          v-if="scheduledTasks.length === 0"
-          style="text-align: center; padding: 24px; color: #6b7280"
-        >
-          暂无定时任务
-        </div>
-      </div>
-    </n-modal>
-
-    <!-- Task Modal -->
-    <n-modal
+      :scheduled-tasks="scheduledTasks"
+      :task-countdowns="taskCountdowns"
+      :executing-task-ids="executingTaskIds"
+      :active-schedule-id="activeScheduleId"
+      @toggle="toggleTaskEnabled"
+      @edit="openTaskModal"
+      @delete="deleteTask"
+      @execute="manualExecuteTask"
+    />
+    <ScheduleEditorModal
       v-model:show="showTaskModal"
-      preset="card"
-      :title="editingTask ? '编辑定时任务' : '新增定时任务'"
-      style="width: 90%; max-width: 600px"
-    >
-      <div class="settings-content">
-        <div class="settings-grid">
-          <div class="setting-item">
-            <label class="setting-label">任务名称</label>
-            <n-input
-              v-model:value="taskForm.name"
-              placeholder="请输入任务名称"
-            />
-          </div>
-          <div class="setting-item">
-            <label class="setting-label">运行类型</label>
-            <n-radio-group
-              v-model:value="taskForm.runType"
-              @update:value="resetRunType"
-            >
-              <n-radio value="daily">每天固定时间</n-radio>
-              <n-radio value="cron">Cron表达式</n-radio>
-            </n-radio-group>
-          </div>
-          <div class="setting-item" v-if="taskForm.runType === 'daily'">
-            <label class="setting-label">运行时间</label>
-            <n-time-picker v-model:value="taskForm.runTime" format="HH:mm" />
-          </div>
-          <div class="setting-item" v-if="taskForm.runType === 'cron'">
-            <label class="setting-label">Cron表达式</label>
-            <n-input
-              v-model:value="taskForm.cronExpression"
-              placeholder="请输入Cron表达式"
-              @input="parseCronExpression"
-            />
-
-            <!-- Cron表达式解析结果 -->
-            <div class="cron-parser" v-if="taskForm.cronExpression">
-              <div v-if="cronValidation.valid" class="cron-validation success">
-                <n-text type="success">✓ {{ cronValidation.message }}</n-text>
-              </div>
-              <div v-else class="cron-validation error">
-                <n-text type="error">✗ {{ cronValidation.message }}</n-text>
-              </div>
-
-              <!-- 未来执行时间 -->
-              <div
-                v-if="cronValidation.valid && cronNextRuns.length > 0"
-                class="cron-next-runs"
-              >
-                <h4>未来5次执行时间：</h4>
-                <ul>
-                  <li v-for="(run, runIndex) in cronNextRuns" :key="runIndex">
-                    {{ run }}
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div class="setting-item">
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 8px;
-              "
-            >
-              <label class="setting-label">选择账号</label>
-              <n-space size="small">
-                <n-button size="small" @click="selectAllTokens">
-                  全选
-                </n-button>
-                <n-button size="small" @click="deselectAllTokens">
-                  全不选
-                </n-button>
-              </n-space>
-            </div>
-
-            <!-- 分组快速选择 (仅在定时任务中显示) -->
-            <div style="margin-bottom: 12px">
-              <div
-                style="
-                  display: flex;
-                  justify-content: space-between;
-                  align-items: center;
-                  margin-bottom: 8px;
-                "
-              >
-                <div style="font-size: 12px; color: #86909c">
-                  快速选择分组：
-                </div>
-                <n-button
-                  type="primary"
-                  size="tiny"
-                  text
-                  @click="showGroupManageModal = true"
-                >
-                  管理分组
-                </n-button>
-              </div>
-              <div
-                v-if="tokenGroups.length === 0"
-                style="font-size: 12px; color: #ccc"
-              >
-                暂无分组
-              </div>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                <n-button
-                  v-for="group in tokenGroups"
-                  :key="group.id"
-                  size="small"
-                  :type="
-                    taskScheduleSelectedGroupIds.includes(group.id)
-                      ? 'primary'
-                      : 'default'
-                  "
-                  @click="
-                    () => {
-                      const index = taskScheduleSelectedGroupIds.indexOf(
-                        group.id,
-                      );
-                      const groupTokenIds = getValidGroupTokenIds(group.id);
-
-                      if (index > -1) {
-                        // 取消选择该分组
-                        taskScheduleSelectedGroupIds.splice(index, 1);
-                        taskForm.selectedTokens =
-                          taskForm.selectedTokens.filter(
-                            (id) => !groupTokenIds.includes(id),
-                          );
-                      } else {
-                        // 选择该分组
-                        taskScheduleSelectedGroupIds.push(group.id);
-                        groupTokenIds.forEach((id) => {
-                          if (!taskForm.selectedTokens.includes(id)) {
-                            taskForm.selectedTokens.push(id);
-                          }
-                        });
-                      }
-                    }
-                  "
-                  :style="{
-                    borderColor: group.color,
-                  }"
-                >
-                  {{ group.name }}
-                </n-button>
-              </div>
-            </div>
-
-            <n-checkbox-group v-model:value="taskForm.selectedTokens">
-              <n-grid :cols="2" :x-gap="12" :y-gap="8">
-                <n-grid-item
-                  v-for="gameToken in sortedTokens"
-                  :key="gameToken.id"
-                >
-                  <n-checkbox :value="gameToken.id">{{
-                    gameToken.name
-                  }}</n-checkbox>
-                </n-grid-item>
-              </n-grid>
-            </n-checkbox-group>
-          </div>
-          <div class="setting-item">
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 8px;
-              "
-            >
-              <label class="setting-label">选择任务</label>
-              <n-space size="small">
-                <n-button size="small" @click="selectAllTasks"> 全选 </n-button>
-                <n-button size="small" @click="deselectAllTasks">
-                  全不选
-                </n-button>
-              </n-space>
-            </div>
-
-            <n-checkbox-group
-              :value="taskForm.selectedTasks"
-              @update:value="updateSelectedTasks"
-            >
-              <n-tabs
-                type="line"
-                animated
-                size="small"
-                pane-style="padding-top: 12px;"
-                default-value="daily"
-              >
-                <n-tab-pane
-                  v-for="group in taskGroupDefinitions"
-                  :key="group.name"
-                  :name="group.name"
-                  :tab="group.label"
-                >
-                  <n-grid :cols="2" :x-gap="12" :y-gap="8">
-                    <n-grid-item
-                      v-for="task in groupedAvailableTasks[group.name]"
-                      :key="task.value"
-                    >
-                      <n-checkbox :value="task.value">{{
-                        task.label
-                      }}</n-checkbox>
-                    </n-grid-item>
-                  </n-grid>
-                </n-tab-pane>
-
-                <n-tab-pane
-                  v-if="
-                    groupedAvailableTasks.other &&
-                    groupedAvailableTasks.other.length > 0
-                  "
-                  name="other"
-                  tab="其他"
-                >
-                  <n-grid :cols="2" :x-gap="12" :y-gap="8">
-                    <n-grid-item
-                      v-for="task in groupedAvailableTasks.other"
-                      :key="task.value"
-                    >
-                      <n-checkbox :value="task.value">{{
-                        task.label
-                      }}</n-checkbox>
-                    </n-grid-item>
-                  </n-grid>
-                </n-tab-pane>
-              </n-tabs>
-            </n-checkbox-group>
-          </div>
-          <div
-            v-if="taskForm.selectedTasks.includes('batchApplyLegion')"
-            class="setting-item"
-          >
-            <label class="setting-label">目标俱乐部ID</label>
-            <n-input-number
-              v-model:value="taskForm.legionApplyTargetId"
-              placeholder="请输入目标俱乐部ID"
-              :min="1"
-              clearable
-            />
-            <div style="font-size: 12px; color: #86909c">
-              定时执行“批量申请俱乐部”时会对所有选中账号申请这个俱乐部。
-            </div>
-          </div>
-        </div>
-        <div class="modal-actions" style="margin-top: 20px; text-align: right">
-          <n-button @click="showTaskModal = false" style="margin-right: 12px"
-            >取消</n-button
-          >
-          <n-button type="primary" @click="saveTask">保存</n-button>
-        </div>
-      </div>
-    </n-modal>
+      :task="editingTask"
+      :tokens="sortedTokens"
+      :groups="tokenGroups"
+      :get-members="getValidGroupTokenIds"
+      @save="saveTask"
+      @manage-groups="showGroupManageModal = true"
+    />
 
     <!-- Batch Settings Modal -->
     <n-modal
@@ -2594,7 +1889,7 @@
               @click="handleWarGuessCheer"
               :disabled="
                 !selectedWarGuessLegionId ||
-                isRunning ||
+                batchBusy ||
                 !isWarGuessActivityOpen
               "
               :title="warGuessActivityTip"
@@ -2663,7 +1958,7 @@
             <n-button
               type="primary"
               @click="handleBatchApplyLegion"
-              :disabled="!applyLegionPreview?.id || isRunning"
+              :disabled="!applyLegionPreview?.id || batchBusy"
             >
               发起申请
             </n-button>
@@ -2674,9 +1969,9 @@
               margin-bottom: 12px;
               padding: 12px;
               border-radius: 8px;
-              background: #f8f9fa;
-              border: 1px solid #e9ecef;
-              color: #666;
+              background: var(--bg-tertiary);
+              border: 1px solid var(--border-light);
+              color: var(--text-secondary);
             "
           >
             仅会对当前未加入俱乐部的账号发申请，已加入任意俱乐部的账号会自动跳过。
@@ -2698,9 +1993,9 @@
               gap: 16px;
               align-items: flex-start;
               padding: 16px;
-              border: 1px solid #e5e7eb;
+              border: 1px solid var(--border-light);
               border-radius: 10px;
-              background: white;
+              background: var(--bg-primary);
             "
           >
             <img
@@ -2711,8 +2006,8 @@
                 height: 64px;
                 border-radius: 50%;
                 object-fit: cover;
-                background: #f3f4f6;
-                border: 1px solid #e5e7eb;
+                background: var(--bg-tertiary);
+                border: 1px solid var(--border-light);
               "
             />
             <div style="flex: 1; min-width: 0">
@@ -2731,7 +2026,12 @@
                 <n-tag type="info">ID: {{ applyLegionPreview.id }}</n-tag>
               </div>
               <div
-                style="display: flex; gap: 16px; flex-wrap: wrap; color: #666"
+                style="
+                  display: flex;
+                  gap: 16px;
+                  flex-wrap: wrap;
+                  color: var(--text-secondary);
+                "
               >
                 <span>等级: {{ applyLegionPreview.level || 0 }}</span>
                 <span>成员数: {{ applyLegionPreview.memberCount || 0 }}</span>
@@ -2741,7 +2041,11 @@
               </div>
               <div
                 v-if="applyLegionPreview.notice"
-                style="margin-top: 10px; color: #666; line-height: 1.5"
+                style="
+                  margin-top: 10px;
+                  color: var(--text-secondary);
+                  line-height: 1.5;
+                "
               >
                 公告: {{ applyLegionPreview.notice }}
               </div>
@@ -2814,10 +2118,10 @@
           <!-- 选择包含的账号 -->
           <div
             style="
-              background: #f9f9f9;
+              background: var(--bg-tertiary);
               padding: 12px;
               border-radius: 8px;
-              border: 1px solid #eee;
+              border: 1px solid var(--border-light);
             "
           >
             <div
@@ -2862,7 +2166,7 @@
           style="
             max-height: 500px;
             overflow-y: auto;
-            border: 1px solid #e5e7eb;
+            border: 1px solid var(--border-light);
             border-radius: 8px;
             padding: 12px;
           "
@@ -2872,10 +2176,10 @@
             :key="group.id"
             style="
               padding: 12px;
-              border: 1px solid #e5e7eb;
+              border: 1px solid var(--border-light);
               border-radius: 6px;
               margin-bottom: 12px;
-              background: #fafafa;
+              background: var(--bg-tertiary);
             "
           >
             <div
@@ -2970,8 +2274,8 @@
                       :key="tokenId"
                       style="
                         padding: 2px 8px;
-                        background: white;
-                        border: 1px solid #ddd;
+                        background: var(--bg-primary);
+                        border: 1px solid var(--border-light);
                         border-radius: 4px;
                         font-size: 12px;
                         display: flex;
@@ -3037,7 +2341,11 @@
 
           <div
             v-if="tokenGroups.length === 0"
-            style="text-align: center; padding: 24px; color: #86909c"
+            style="
+              text-align: center;
+              padding: 24px;
+              color: var(--text-secondary);
+            "
           >
             暂无分组，请创建一个新分组
           </div>
@@ -3054,7 +2362,6 @@
 
 <script setup>
 import { Settings } from "@vicons/ionicons5";
-
 import { useMessage } from "naive-ui";
 // Import required dependencies
 import {
@@ -3068,17 +2375,15 @@ import {
   watch,
 } from "vue";
 import { $emit } from "@/stores/events/index.ts";
+
 import { gameTokens, tokenGroups, useTokenStore } from "@/stores/tokenStore";
 // Import batch task modules
 import {
-  addTaskSaveLog,
-  availableTasks,
   bossTimesOptions,
   // Constants
   boxTypeOptions,
   calculateMonthProgress,
-  calculateNextExecutionTime,
-  calculateNextRuns,
+  createLogManager,
   createTasksApex,
   createTasksArena,
   createTasksBottle,
@@ -3092,16 +2397,15 @@ import {
   createTasksStore,
   createTasksTower,
   createTasksXuanwuBlessing,
+  defaultBatchSettings,
+  defaultHelperSettings,
+  defaultSettings,
   fishTypeOptions,
   formationOptions,
-  formatTimeDifference,
   getTodayStartSec,
   isTodayAvailable,
-  matchesCronExpression,
   migrateScheduledTasks,
-  normalizeTowerTasks,
   pickArenaTargetId,
-  validateCronExpression,
 } from "@/utils/batch";
 import {
   blackMarketItemCatalog,
@@ -3109,103 +2413,48 @@ import {
   defaultBlackMarketPurchaseList,
   normalizeBlackMarketPurchaseList,
 } from "@/utils/batch/blackMarketConfig";
+import { createGroupSelection } from "@/utils/batch/scheduleDraft.js";
 import { createEventTasks } from "@/utils/batch/tasksEvents";
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { getWarGuessWindow, loadDailyTaskConfig } from "@/utils/dailyTaskState";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
-
+import { sortFields, useTokenSort } from "@/utils/tokenSort.js";
 import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
+import ScheduleEditorModal from "./BatchDailyTasks/components/ScheduleEditorModal.vue";
+import ScheduleListModal from "./BatchDailyTasks/components/ScheduleListModal.vue";
+import TemplateManagerModal from "./BatchDailyTasks/components/TemplateManagerModal.vue";
+
+import { useBatchSchedules } from "./BatchDailyTasks/useBatchSchedules.js";
 
 // Initialize token store, message service, and task runner
 const tokenStore = useTokenStore();
 const message = useMessage();
 const weirdTowerMaxClimb = ref(DEFAULT_WEIRD_TOWER_MAX_CLIMB);
 
-// 排序配置（从localStorage读取，与TokenImport共享）
-const savedSortConfig = localStorage.getItem("tokenSortConfig");
-const sortConfig = ref(
-  savedSortConfig
-    ? JSON.parse(savedSortConfig)
-    : {
-        field: "createdAt", // 排序字段：name, server, createdAt, lastUsed
-        direction: "asc", // 排序方向：asc, desc
-      },
+const { sortConfig, sortedTokens, toggleSort } = useTokenSort(
+  () => tokenStore.gameTokens,
 );
 
-// 计算属性 - 从gameData中获取塔相关信息
-
-// 排序后的游戏角色Token列表
-const sortedTokens = computed(() => {
-  return [...tokenStore.gameTokens].sort((tokenA, tokenB) => {
-    let valueA, valueB;
-
-    // 根据排序字段获取比较值
-    switch (sortConfig.value.field) {
-      case "name":
-        valueA = tokenA.name?.toLowerCase() || "";
-        valueB = tokenB.name?.toLowerCase() || "";
-        break;
-      case "server":
-        valueA = tokenA.server?.toLowerCase() || "";
-        valueB = tokenB.server?.toLowerCase() || "";
-        break;
-      case "createdAt":
-        valueA = new Date(tokenA.createdAt || 0).getTime();
-        valueB = new Date(tokenB.createdAt || 0).getTime();
-        break;
-      case "lastUsed":
-        valueA = new Date(tokenA.lastUsed || 0).getTime();
-        valueB = new Date(tokenB.lastUsed || 0).getTime();
-        break;
-      default:
-        valueA = tokenA.name?.toLowerCase() || "";
-        valueB = tokenB.name?.toLowerCase() || "";
-    }
-
-    // 根据排序方向比较值
-    if (valueA < valueB) {
-      return sortConfig.value.direction === "asc" ? -1 : 1;
-    }
-    if (valueA > valueB) {
-      return sortConfig.value.direction === "asc" ? 1 : -1;
-    }
-    return 0;
-  });
-});
-
-// 切换排序
-const toggleSort = (field) => {
-  if (sortConfig.value.field === field) {
-    // 如果点击的是当前排序字段，则切换排序方向
-    sortConfig.value.direction =
-      sortConfig.value.direction === "asc" ? "desc" : "asc";
-  } else {
-    // 如果点击的是新的排序字段，则默认升序
-    sortConfig.value.field = field;
-    sortConfig.value.direction = "asc";
-  }
-
-  // 保存排序设置到localStorage
-  localStorage.setItem("tokenSortConfig", JSON.stringify(sortConfig.value));
-};
-
-// 获取排序图标
-const getSortIcon = (field) => {
-  if (sortConfig.value.field !== field) return null;
+function getSortIcon(field) {
+  if (field === "manual" || sortConfig.value.field !== field) return null;
   return sortConfig.value.direction === "asc" ? "↑" : "↓";
-};
+}
 
 const tokens = computed(() => tokenStore.gameTokens);
+const warGuessNow = ref(Date.now());
+const activityTime = computed(
+  () => new Date(Math.floor(warGuessNow.value / 60000) * 60000),
+);
 const ismengjingActivityOpen = computed(() => {
-  const day = new Date().getDay();
+  const day = activityTime.value.getDay();
   return day === 0 || day === 1 || day === 3 || day === 4;
 });
 const isarenaActivityOpen = computed(() => {
-  const hour = new Date().getHours();
+  const hour = activityTime.value.getHours();
   return hour >= 6 && hour < 22;
 });
 const getCurrentActivityWeek = computed(() => {
-  const now = new Date();
+  const now = activityTime.value;
   const start = new Date("2025-12-12T12:00:00"); // 起始时间：黑市周开始
   const weekDuration = 7 * 24 * 60 * 60 * 1000; // 一周毫秒数
   const cycleDuration = 3 * weekDuration; // 三周期毫秒数
@@ -3227,7 +2476,7 @@ const getCurrentActivityWeek = computed(() => {
 const isWeirdTowerActivityOpen = computed(() => {
   if (getCurrentActivityWeek.value !== "黑市周") return false;
 
-  const now = new Date();
+  const now = activityTime.value;
   const day = now.getDay();
   const hour = now.getHours();
   // 如果是周五，必须在12点之后
@@ -3239,7 +2488,6 @@ const isWeirdTowerActivityOpen = computed(() => {
 
 // 只在打开月度标签时读取赛程，复用日常任务的 CDN 配置缓存。
 const activeBatchTab = ref("daily");
-const warGuessNow = ref(Date.now());
 const warGuessDates = ref([]);
 const warGuessScheduleStatus = ref("");
 const warGuessDay = computed(() =>
@@ -3271,9 +2519,16 @@ const warGuessActivityTip = computed(
   () => warGuessScheduleStatus.value || warGuessWindow.value.tip,
 );
 
-const selectedTokens = ref([]);
+const manualAccounts = ref([]);
+const scheduledAccounts = ref(null);
+const selectedTokens = computed(
+  () => scheduledAccounts.value ?? manualAccounts.value,
+);
 const tokenStatus = ref({}); // { tokenId: 'waiting' | 'running' | 'completed' | 'failed' }
 const isRunning = ref(false);
+const batchBusy = computed(
+  () => isRunning.value || scheduledAccounts.value !== null,
+);
 const shouldStop = ref(false);
 
 // =====================
@@ -3288,7 +2543,6 @@ const newGroupSelectedTokens = ref([]); // 新建分组时选中的Token ID列�
 const editingGroupId = ref(null);
 const editingGroupName = ref("");
 const editingGroupColor = ref("");
-const taskScheduleSelectedGroupIds = ref([]); // 定时任务中通过分组按钮选中的分组ID列表
 const groupColors = [
   "#1677ff", // 蓝色
   "#52c41a", // 绿色
@@ -3545,76 +2799,15 @@ const handleBatchApplyLegion = async () => {
 const showSettingsModal = ref(false);
 const currentSettingsTokenId = ref(null);
 const currentSettingsTokenName = ref("");
-const currentSettings = reactive({
-  arenaFormation: 1,
-  towerFormation: 1,
-  bossFormation: 1,
-  bossTimes: 2,
-  claimBottle: true,
-  payRecruit: true,
-  openBox: true,
-  arenaEnable: true,
-  claimHangUp: true,
-  claimEmail: true,
-  blackMarketPurchase: true,
-});
+const currentSettings = reactive({ ...defaultSettings });
 
-// Task Template State
-const showTaskTemplateModal = ref(false);
-const showApplyTemplateModal = ref(false);
 const showTemplateManagerModal = ref(false);
-const showAccountTemplateModal = ref(false);
-const taskTemplates = ref([]);
-const selectedTemplateId = ref(null);
-const selectedTokensForApply = ref([]);
-const currentTemplateName = ref("");
-const currentTemplateId = ref(null); // 用于编辑现有模板
-const currentTemplate = reactive({
-  arenaFormation: 1,
-  towerFormation: 1,
-  bossFormation: 1,
-  bossTimes: 2,
-  claimBottle: true,
-  payRecruit: true,
-  openBox: true,
-  arenaEnable: true,
-  claimHangUp: true,
-  claimEmail: true,
-  blackMarketPurchase: true,
-});
-
-// Account Template References
-const accountTemplateReferences = ref([]);
-const filteredAccountTemplates = ref([]);
-const selectedTemplateForFilter = ref(null);
-
-// Computed for Apply Template
-const isAllSelectedForApply = computed(() => {
-  return (
-    selectedTokensForApply.value.length === sortedTokens.value.length &&
-    sortedTokens.value.length > 0
-  );
-});
-
-const isIndeterminateForApply = computed(() => {
-  return (
-    selectedTokensForApply.value.length > 0 &&
-    selectedTokensForApply.value.length < sortedTokens.value.length
-  );
-});
-
-// Computed for Template Manager
-const filteredTaskTemplates = computed(() => {
-  return taskTemplates.value;
-});
 
 // Helper Modal State
 const showHelperModal = ref(false);
 const helperType = ref("box"); // 'box' | 'fish' | 'recruit'
 const helperSettings = reactive({
-  boxType: 2001,
-  fishType: 1,
-  count: 100,
+  ...defaultHelperSettings,
   targetPoints: 1000,
 });
 
@@ -3649,29 +2842,12 @@ const blackMarketItemOptions = blackMarketItemCatalog.map((item) => ({
 const batchSettings = reactive({
   dreamPurchaseList: defaultDreamPurchaseList,
   blackMarketPurchaseList: createDefaultBlackMarketPurchaseList(),
-  boxCount: 100,
-  fishCount: 100,
-  recruitCount: 100,
-  cdkCodes: "",
-  cdkPlatformType: "h5",
-  defaultBoxType: 2001,
-  defaultFishType: 1,
+  ...defaultBatchSettings,
   targetBoxPoints: 1000,
-  receiverId: "",
-  password: "",
-  tokenListColumns: 2,
-  // 延迟配置（毫秒）
-  commandDelay: 500, // 命令间延迟
-  taskDelay: 500, // 任务间延迟
   actionDelay: 300, // 一般操作延迟（开箱、钓鱼、招募等）
   battleDelay: 500, // 战斗延迟（竞技场等）
   refreshDelay: 1000, // 刷新延迟
   longDelay: 3000, // 长延迟（功法赠送等）
-  // 其他配置
-  maxActive: 2,
-  connectionTimeout: 10000,
-  reconnectDelay: 1000,
-  maxLogEntries: 1000,
   // 页面刷新配置
   enableRefresh: false,
   refreshInterval: 360, // 分钟
@@ -3734,423 +2910,7 @@ const securityPassword = ref(""); // 安全密码
 const isAvatarLoading = ref(false);
 const avatarLoadError = ref(false);
 
-// ======================
-// Scheduled Tasks Feature
-// ======================
-
-// Scheduled Tasks State Management
-const scheduledTasks = ref([]); // List of all scheduled tasks
-const showTaskModal = ref(false); // Control the visibility of the add/edit task modal
-const showTasksModal = ref(false); // Control the visibility of the tasks list modal
-const showRedeemCodeModal = ref(false); // Control the visibility of the redeem code modal
-const editingTask = ref(null); // Currently editing task
-const taskForm = reactive({
-  name: "", // Task name
-  runType: "daily", // 'daily' or 'cron'
-  runTime: null, // Daily run time (HH:mm format)
-  cronExpression: "", // Cron expression for complex scheduling
-  selectedTokens: [], // Selected token IDs
-  selectedTasks: [], // Selected task function names
-  legionApplyTargetId: null, // Target legion for batchApplyLegion
-  enabled: true, // Whether the task is enabled
-});
-
-// 任务分组定义
-const taskGroupDefinitions = [
-  {
-    name: "daily",
-    label: "日常",
-    tasks: [
-      "startBatch",
-      "claimHangUpRewards",
-      "batchAddHangUpTime",
-      "resetBottles",
-      "batchlingguanzi",
-      "batchclubsign",
-      "batchApplyLegion",
-      "batchStudy",
-      "batcharenafight",
-      "batchCampChallenge",
-      "batchCampChallengePet",
-      "batchCampClaimTasks",
-      "store_syncpurchaseconfig",
-      "store_purchase",
-      "collection_claimfreereward",
-      "batchGenieSweep",
-      "batchXuanwuBlessing",
-    ],
-  },
-  {
-    name: "dungeon",
-    label: "副本",
-    tasks: [
-      "climbTower",
-      "batchmengjing",
-      "skinChallenge",
-      "batchClaimPeachTasks",
-      "batchBuyDreamItems",
-    ],
-  },
-  {
-    name: "weirdTower",
-    label: "怪异塔",
-    tasks: [
-      "climbWeirdTower",
-      "batchUseItems",
-      "batchMergeItems",
-      "batchUseAndMergeItems",
-      "batchClaimFreeEnergy",
-    ],
-  },
-  {
-    name: "resource",
-    label: "资源",
-    tasks: [
-      "batchOpenBox",
-      "batchOpenBoxByPoints",
-      "batchClaimBoxPointReward",
-      "batchFish",
-      "batchRecruit",
-      "batchRedeemCodes",
-      "legion_storebuygoods",
-    ],
-  },
-  {
-    name: "legacy",
-    label: "功法",
-    tasks: ["batchLegacyClaim", "batchLegacyGiftSendEnhanced"],
-  },
-  {
-    name: "monthly",
-    label: "月度",
-    tasks: ["batchTopUpFish", "batchTopUpArena"],
-  },
-];
-
-// 计算属性，根据 taskGroupDefinitions 将 availableTasks 分组
-const groupedAvailableTasks = computed(() => {
-  const groups = {};
-  taskGroupDefinitions.forEach((group) => {
-    groups[group.name] = availableTasks.filter((task) =>
-      group.tasks.includes(task.value),
-    );
-  });
-
-  // 处理未分组的任务
-  const groupedTaskValues = taskGroupDefinitions.flatMap((g) => g.tasks);
-  const otherTasks = availableTasks.filter(
-    (task) => !groupedTaskValues.includes(task.value),
-  );
-  if (otherTasks.length > 0) {
-    groups.other = otherTasks;
-  }
-
-  return groups;
-});
-
-// Cron表达式解析相关变量
-const cronValidation = ref({ valid: true, message: "" });
-const cronNextRuns = ref([]);
-
-// ======================
-// Scheduled Tasks Storage
-// ======================
-
-// Track executing tasks for UI loading state
-const executingTaskIds = ref([]);
-
-// Manual execute task
-const manualExecuteTask = async (task) => {
-  if (executingTaskIds.value.includes(task.id)) return;
-
-  // Reset stop flag if not running, to allow manual execution
-  if (!isRunning.value && shouldStop.value) {
-    shouldStop.value = false;
-  }
-
-  executingTaskIds.value.push(task.id);
-  try {
-    message.info(`开始执行任务: ${task.name}`);
-    await executeScheduledTask(task);
-    message.success(`任务 ${task.name} 执行完成`);
-  } catch (e) {
-    console.error(`执行任务 ${task.name} 失败:`, e);
-    message.error(`任务 ${task.name} 执行失败`);
-  } finally {
-    executingTaskIds.value = executingTaskIds.value.filter(
-      (id) => id !== task.id,
-    );
-  }
-};
-
-// Load scheduled tasks from localStorage
-const loadScheduledTasks = () => {
-  try {
-    const saved = localStorage.getItem("scheduledTasks");
-
-    if (saved) {
-      scheduledTasks.value = migrateScheduledTasks(JSON.parse(saved));
-    } else {
-      scheduledTasks.value = [];
-    }
-  } catch (error) {
-    console.error("Failed to load scheduled tasks:", error);
-    scheduledTasks.value = [];
-  }
-};
-
-// Save scheduled tasks to localStorage
-const saveScheduledTasks = () => {
-  try {
-    const dataToSave = JSON.stringify(scheduledTasks.value);
-
-    localStorage.setItem("scheduledTasks", dataToSave);
-    // Verify save was successful
-    localStorage.getItem("scheduledTasks");
-  } catch (error) {
-    console.error("Failed to save scheduled tasks:", error);
-  }
-};
-
-// Open task modal for adding new task
-const openTaskModal = () => {
-  editingTask.value = null;
-  Object.assign(taskForm, {
-    name: "",
-    runType: "daily",
-    runTime: undefined,
-    cronExpression: "",
-    selectedTokens: [],
-    selectedTasks: [],
-    legionApplyTargetId: null,
-    enabled: true,
-  });
-  taskScheduleSelectedGroupIds.value = [];
-  showTaskModal.value = true;
-};
-
-// Edit existing task
-const editTask = (task) => {
-  editingTask.value = task;
-  const taskData = { ...task };
-  if (
-    task.runType === "daily" &&
-    task.runTime &&
-    typeof task.runTime === "string"
-  ) {
-    const [hours, minutes] = task.runTime.split(":").map(Number);
-    const now = new Date();
-    taskData.runTime = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      hours,
-      minutes,
-    );
-  }
-  Object.assign(taskForm, {
-    name: "",
-    runType: "daily",
-    runTime: undefined,
-    cronExpression: "",
-    selectedTokens: [],
-    selectedTasks: [],
-    legionApplyTargetId: null,
-    enabled: true,
-  });
-  Object.assign(taskForm, taskData);
-  taskScheduleSelectedGroupIds.value = [];
-  showTaskModal.value = true;
-};
-
-// 注: validateCronExpression 已从 @/utils/batch 导入
-
-// Parse cron expression and calculate next execution times
-const parseCronExpression = (expression) => {
-  // Validate the expression first
-  const validation = validateCronExpression(expression);
-  cronValidation.value = validation;
-
-  if (!validation.valid) {
-    cronNextRuns.value = [];
-    return;
-  }
-
-  // Parse the expression and calculate next runs
-  const cronParts = expression.split(" ").filter(Boolean);
-  const [minuteField, hourField, dayOfMonthField, monthField, dayOfWeekField] =
-    cronParts;
-
-  // Calculate next 5 execution times
-  const nextRuns = calculateNextRuns(
-    minuteField,
-    hourField,
-    dayOfMonthField,
-    monthField,
-    dayOfWeekField,
-    5,
-  );
-  cronNextRuns.value = nextRuns;
-};
-
-// 注: calculateNextRuns 已从 @/utils/batch 导入
-
-// Save task (create or update)
-const saveTask = () => {
-  if (!taskForm.name) {
-    message.warning("请输入任务名称");
-    return;
-  }
-
-  if (taskForm.runType === "daily" && !taskForm.runTime) {
-    message.warning("请选择运行时间");
-    return;
-  }
-
-  if (taskForm.runType === "cron") {
-    if (!taskForm.cronExpression) {
-      message.warning("请输入Cron表达式");
-      return;
-    }
-
-    // Validate cron expression
-    const validation = validateCronExpression(taskForm.cronExpression);
-    if (!validation.valid) {
-      message.warning(validation.message);
-      return;
-    }
-  }
-
-  if (taskForm.selectedTokens.length === 0) {
-    message.warning("请选择至少一个账号");
-    return;
-  }
-
-  if (taskForm.selectedTasks.length === 0) {
-    message.warning("请选择至少一个任务");
-    return;
-  }
-
-  if (
-    taskForm.selectedTasks.includes("batchApplyLegion") &&
-    !Number(taskForm.legionApplyTargetId)
-  ) {
-    message.warning("请为批量申请俱乐部任务填写目标俱乐部ID");
-    return;
-  }
-
-  // Format runTime as string for storage
-  let formattedRunTime = null;
-  if (taskForm.runType === "daily" && taskForm.runTime) {
-    const time = new Date(taskForm.runTime);
-    formattedRunTime = time.toLocaleTimeString("zh-CN", {
-      hour12: false,
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  const taskData = {
-    id: editingTask.value?.id || `task_${Date.now()}`,
-    name: taskForm.name,
-    runType: taskForm.runType,
-    runTime: formattedRunTime,
-    cronExpression: taskForm.runType === "cron" ? taskForm.cronExpression : "",
-    selectedTokens: [...taskForm.selectedTokens],
-    selectedTasks: [...taskForm.selectedTasks],
-    legionApplyTargetId: Number(taskForm.legionApplyTargetId || 0) || null,
-    enabled: taskForm.enabled,
-  };
-
-  const isNew = !editingTask.value;
-
-  if (editingTask.value) {
-    // Update existing task
-    const index = scheduledTasks.value.findIndex(
-      (t) => t.id === editingTask.value.id,
-    );
-    if (index !== -1) {
-      scheduledTasks.value[index] = taskData;
-    }
-  } else {
-    // Add new task
-    scheduledTasks.value.push(taskData);
-  }
-
-  saveScheduledTasks();
-
-  // Add log entry for task save
-  addTaskSaveLog(taskData, isNew, addLog);
-
-  showTaskModal.value = false;
-  message.success("定时任务已保存");
-};
-
-// Delete task
-const deleteTask = (taskId) => {
-  const task = scheduledTasks.value.find((t) => t.id === taskId);
-  if (task) {
-    scheduledTasks.value = scheduledTasks.value.filter((t) => t.id !== taskId);
-    saveScheduledTasks();
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `=== 定时任务 ${task.name} 已删除 ===`,
-      type: "info",
-    });
-    message.success("定时任务已删除");
-  }
-};
-
-// Toggle task enabled state
-const toggleTaskEnabled = (taskId, enabled) => {
-  const task = scheduledTasks.value.find((t) => t.id === taskId);
-  if (task) {
-    task.enabled = enabled;
-    saveScheduledTasks();
-    message.success(`定时任务已${enabled ? "启用" : "禁用"}`);
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `=== 定时任务 ${task.name} 已${enabled ? "启用" : "禁用"} ===`,
-      type: "info",
-    });
-  }
-};
-
-// 注: addTaskSaveLog 已从 @/utils/batch 导入，调用时需传入 addLog
-
-// Reset run type related fields
-const resetRunType = () => {
-  if (taskForm.runType === "daily") {
-    taskForm.cronExpression = "";
-  } else {
-    taskForm.runTime = undefined;
-  }
-};
-
-// Select all tokens
-const selectAllTokens = () => {
-  taskForm.selectedTokens = tokens.value.map((token) => token.id);
-};
-
-// Deselect all tokens
-const deselectAllTokens = () => {
-  taskForm.selectedTokens = [];
-};
-
-const updateSelectedTasks = (names) => {
-  taskForm.selectedTasks = normalizeTowerTasks(names, taskForm.selectedTasks);
-};
-
-const selectAllTasks = () => {
-  taskForm.selectedTasks = normalizeTowerTasks(
-    availableTasks.map((task) => task.value),
-  );
-};
-
-// Deselect all tasks
-const deselectAllTasks = () => {
-  taskForm.selectedTasks = [];
-};
+const showRedeemCodeModal = ref(false);
 
 // ======================
 // Import/Export Config
@@ -4298,18 +3058,15 @@ const importConfig = async ({ file }) => {
           });
         }
 
-        // Import scheduled tasks
-        if (Array.isArray(importData.scheduledTasks)) {
-          migrateScheduledTasks(importData.scheduledTasks).forEach((task) => {
-            // Check if task already exists
-            const exists = scheduledTasks.value.some((t) => t.id === task.id);
-            if (!exists && task.id) {
-              scheduledTasks.value.push(task);
-              importedTasks++;
-            }
-          });
-          saveScheduledTasks();
+        const nextTasks = [...scheduledTasks.value];
+        const existingIds = new Set(nextTasks.map((task) => task.id));
+        for (const task of migrateScheduledTasks(importData.scheduledTasks)) {
+          if (!task.id || existingIds.has(task.id)) continue;
+          existingIds.add(task.id);
+          nextTasks.push(task);
+          importedTasks++;
         }
+        if (importedTasks && !saveScheduledTasks(nextTasks)) return;
 
         // Import batch settings if provided
         if (importData.batchSettings) {
@@ -4350,261 +3107,6 @@ const importConfig = async ({ file }) => {
   }
 };
 
-// ======================
-// Scheduled Tasks Countdown
-// ======================
-
-// 注: parseCronField, calculateNextExecutionTime, formatTimeDifference 已从 @/utils/batch 导入
-
-// Task countdowns ref
-const taskCountdowns = ref({});
-const nextExecutionTimes = ref({});
-
-// Update countdowns for all tasks
-const updateCountdowns = () => {
-  const now = Date.now();
-  warGuessNow.value = now;
-
-  scheduledTasks.value.forEach((task) => {
-    if (!task.enabled) {
-      // Clear countdown for disabled tasks
-      delete taskCountdowns.value[task.id];
-      return;
-    }
-
-    if (
-      !nextExecutionTimes.value[task.id] ||
-      nextExecutionTimes.value[task.id] <= now
-    ) {
-      // Calculate next execution time if not set or passed
-      nextExecutionTimes.value[task.id] = calculateNextExecutionTime(task);
-    }
-
-    if (nextExecutionTimes.value[task.id]) {
-      const timeDiff = nextExecutionTimes.value[task.id] - now;
-      taskCountdowns.value[task.id] = {
-        remainingTime: Math.max(0, timeDiff),
-        formatted: formatTimeDifference(Math.max(0, timeDiff)),
-        isNearExecution: timeDiff < 5 * 60 * 1000, // Less than 5 minutes
-      };
-    }
-  });
-};
-
-// 计算最短倒计时任务
-const shortestCountdownTask = computed(() => {
-  if (scheduledTasks.value.length === 0) return null;
-
-  let shortestTask = null;
-  let shortestTime = Infinity;
-
-  // 遍历所有任务，找到倒计时最短的任务
-  scheduledTasks.value.forEach((task) => {
-    if (!task.enabled) return;
-
-    const countdown = taskCountdowns.value[task.id];
-    if (countdown && countdown.remainingTime < shortestTime) {
-      shortestTime = countdown.remainingTime;
-      shortestTask = {
-        task,
-        countdown,
-      };
-    }
-  });
-
-  return shortestTask;
-});
-
-// Start countdown interval
-let countdownInterval = null;
-
-const startCountdown = () => {
-  // Clear any existing interval
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-  }
-
-  // Update countdowns immediately
-  updateCountdowns();
-
-  // Update countdowns every second
-  countdownInterval = setInterval(updateCountdowns, 1000);
-};
-
-// ======================
-// Scheduled Tasks Scheduler
-// ======================
-
-// Initialize scheduled tasks from localStorage
-loadScheduledTasks();
-
-// Watch for changes to scheduledTasks for debugging
-watch(
-  scheduledTasks,
-  () => {
-    // Reset countdowns when tasks change
-    nextExecutionTimes.value = {};
-    taskCountdowns.value = {};
-    updateCountdowns();
-  },
-  { deep: true },
-);
-
-// 修复TimePicker的"Invalid time value"错误：确保runTime的初始值不是null
-watch(
-  () => showTaskModal.value,
-  (isVisible) => {
-    if (isVisible && !taskForm.runTime) {
-      // 当模态框显示且runTime为null时，将其设置为undefined
-      taskForm.runTime = undefined;
-    }
-  },
-);
-
-// Task scheduler variables - moved to component level scope
-const intervalId = ref(null);
-let lastTaskExecution = null;
-let healthCheckInterval = null;
-const pageLoadTime = Date.now();
-
-// Health check for the scheduler
-const healthCheck = () => {
-  // If interval is not running, restart it
-  if (!intervalId.value) {
-    console.error(
-      `[${new Date().toISOString()}] Task scheduler interval is not running, restarting...`,
-    );
-    startScheduler();
-  }
-
-  // Add a safety mechanism to prevent isRunning from being stuck
-  if (isRunning.value) {
-    const now = Date.now();
-    const tenMinutesAgo = now - 10 * 60 * 1000; // 10 minutes ago
-    if (lastTaskExecution && lastTaskExecution < tenMinutesAgo) {
-      console.error(
-        `[${new Date().toISOString()}] isRunning has been true for more than 10 minutes, resetting to false`,
-      );
-      isRunning.value = false;
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: "=== 检测到任务执行超时，已重置isRunning状态 ===",
-        type: "warning",
-      });
-    }
-  }
-
-  // Check for page refresh
-  if (batchSettings.enableRefresh && batchSettings.refreshInterval > 0) {
-    const elapsedMinutes = (Date.now() - pageLoadTime) / 1000 / 60;
-    if (elapsedMinutes >= batchSettings.refreshInterval) {
-      if (!isRunning.value) {
-        console.log(
-          `[${new Date().toISOString()}] Refreshing page as scheduled (Interval: ${batchSettings.refreshInterval}m, Elapsed: ${elapsedMinutes.toFixed(1)}m)`,
-        );
-        window.location.reload();
-      } else {
-        console.log(
-          `[${new Date().toISOString()}] Scheduled refresh postponed due to running task`,
-        );
-      }
-    }
-  }
-};
-
-// Start the scheduler
-const startScheduler = () => {
-  // Clear any existing interval first
-  if (intervalId.value) {
-    clearInterval(intervalId.value);
-  }
-
-  // Check every 10 seconds instead of 60 seconds for more timely task execution
-  intervalId.value = setInterval(() => {
-    try {
-      const now = new Date();
-      const currentTime = now.toLocaleTimeString("zh-CN", {
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
-
-      // Don't skip all tasks if isRunning is true, just skip individual task execution if already running
-      const tasksToRun = scheduledTasks.value.filter((task) => task.enabled);
-
-      if (tasksToRun.length === 0) {
-        return;
-      }
-
-      tasksToRun.forEach((task) => {
-        let shouldRun = false;
-
-        if (task.runType === "daily") {
-          // Check if current time matches the scheduled time
-          const taskTime = task.runTime;
-          const nowTime = now.toLocaleTimeString("zh-CN", {
-            hour12: false,
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-          shouldRun = nowTime === taskTime;
-        } else if (task.runType === "cron") {
-          // Improved cron expression parsing using shared utility
-          try {
-            shouldRun = matchesCronExpression(task.cronExpression, now);
-          } catch (error) {
-            console.error(
-              `[${new Date().toISOString()}] Error parsing cron expression ${task.cronExpression}:`,
-              error,
-            );
-            addLog({
-              time: currentTime,
-              message: `=== 解析定时任务 ${task.name} 的Cron表达式失败: ${error.message} ===`,
-              type: "error",
-            });
-            return;
-          }
-        }
-
-        if (shouldRun) {
-          // Check if the task was already executed in the last minute to avoid duplicate execution
-          const taskExecutionKey = `${task.id}_${now.getDate()}_${now.getHours()}_${now.getMinutes()}`;
-          const lastExecutionKey = localStorage.getItem(
-            `lastTaskExecution_${task.id}`,
-          );
-
-          if (lastExecutionKey !== taskExecutionKey) {
-            // Update last execution time
-            localStorage.setItem(
-              `lastTaskExecution_${task.id}`,
-              taskExecutionKey,
-            );
-
-            // Execute the task
-            lastTaskExecution = Date.now();
-            executeScheduledTask(task);
-          } else {
-            // Only log once per minute to avoid spamming logs
-            // But since we check every 10s, this might log multiple times if we don't track logged state
-            // For now, we can skip logging "already executed" to keep logs clean
-          }
-        }
-      });
-    } catch (error) {
-      console.error(
-        `[${new Date().toISOString()}] Error in task scheduler:`,
-        error,
-      );
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `=== 定时任务调度服务发生错误: ${error.message} ===`,
-        type: "error",
-      });
-    }
-  }, 10000); // Check every 10 seconds
-};
-
 // Token刷新等待处理函数
 const handleTokenRefreshWaiting = (data) => {
   addLog({
@@ -4614,65 +3116,13 @@ const handleTokenRefreshWaiting = (data) => {
   });
 };
 
-// Debug: Log initial state when component mounts
 onMounted(() => {
-  // Start the task scheduler after all functions are initialized
-  scheduleTaskExecution();
-  // Start countdown timer
-  startCountdown();
-  loadTaskTemplates();
-  // 监听Token刷新等待事件
   $emit.on("token:refresh:waiting", handleTokenRefreshWaiting);
 });
 
-// Cleanup countdown interval on unmount
 onBeforeUnmount(() => {
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-    countdownInterval = null;
-  }
-
-  // 移除Token刷新等待事件监听
   $emit.off("token:refresh:waiting", handleTokenRefreshWaiting);
-
-  // Cleanup task scheduler intervals
-  if (intervalId.value) {
-    clearInterval(intervalId.value);
-    intervalId.value = null;
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: "=== 定时任务调度服务已停止 ===",
-      type: "info",
-    });
-  }
-
-  if (healthCheckInterval) {
-    clearInterval(healthCheckInterval);
-    healthCheckInterval = null;
-  }
 });
-
-// Task scheduler - ensure it runs properly
-const scheduleTaskExecution = () => {
-  // Log the start of the scheduler
-  addLog({
-    time: new Date().toLocaleTimeString(),
-    message: "=== 定时任务调度服务已启动 ===",
-    type: "info",
-  });
-
-  // Start the scheduler
-  startScheduler();
-
-  // Health check every 5 minutes instead of 1 hour for more frequent safety checks
-  if (healthCheckInterval) {
-    clearInterval(healthCheckInterval);
-  }
-  healthCheckInterval = setInterval(healthCheck, 5 * 60 * 1000);
-
-  // Initial health check
-  healthCheck();
-};
 
 /** Resolve a configured task without evaluating user-controlled source code.
  * @param {string} taskName Stored task identifier.
@@ -4721,247 +3171,6 @@ function getScheduledTask(taskName) {
   };
   return Object.hasOwn(tasks, taskName) ? tasks[taskName] : undefined;
 }
-
-// Verify task dependencies - 只验证基础依赖，WebSocket连接由具体任务函数处理
-const verifyTaskDependencies = async (task) => {
-  addLog({
-    time: new Date().toLocaleTimeString(),
-    message: `=== 开始验证定时任务 ${task.name} 的依赖 ===`,
-    type: "info",
-  });
-
-  // Verify localStorage is available
-  try {
-    localStorage.setItem("test", "test");
-    localStorage.removeItem("test");
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: "✅ localStorage可用",
-      type: "info",
-    });
-  } catch (error) {
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `❌ localStorage不可用: ${error.message}`,
-      type: "error",
-    });
-    return false;
-  }
-
-  // Verify token store is available
-  if (!tokenStore || !tokenStore.gameTokens) {
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: "❌ Token存储不可用",
-      type: "error",
-    });
-    return false;
-  }
-
-  // Verify task functions exist
-  for (const taskName of task.selectedTasks) {
-    const taskFunction = getScheduledTask(taskName);
-    if (typeof taskFunction !== "function") {
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `❌ 任务函数不存在: ${taskName}`,
-        type: "error",
-      });
-      return false;
-    }
-  }
-
-  if (
-    task.selectedTasks.includes("batchApplyLegion") &&
-    !Number(task.legionApplyTargetId)
-  ) {
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `=== 定时任务 ${task.name} 缺少目标俱乐部ID ===`,
-      type: "error",
-    });
-    return false;
-  }
-
-  // 直接使用所有选中的token，WebSocket连接由具体任务函数内部管理
-  // ensureConnection函数会自动处理并行连接和连接池管理
-  const connectedTokens = [...new Set(task.selectedTokens)].map((tokenId) => {
-    const tokenName =
-      tokenStore.gameTokens.find((t) => t.id === tokenId)?.name || tokenId;
-    return { id: tokenId, name: tokenName };
-  });
-
-  // Log connection status
-  addLog({
-    time: new Date().toLocaleTimeString(),
-    message: `✅ 将使用 ${connectedTokens.length} 个账号执行任务`,
-    type: "info",
-  });
-
-  // Store connected tokens for execution
-  task.connectedTokens = connectedTokens.map((t) => t.id);
-
-  addLog({
-    time: new Date().toLocaleTimeString(),
-    message: `=== 定时任务 ${task.name} 的依赖验证通过，将执行 ${connectedTokens.length} 个账号 ===`,
-    type: "success",
-  });
-  return true;
-};
-
-// Execute a scheduled task with dependency verification
-const executeScheduledTask = async (task) => {
-  addLog({
-    time: new Date().toLocaleTimeString(),
-    message: `=== 开始执行定时任务: ${task.name} ===`,
-    type: "info",
-  });
-
-  try {
-    // Verify dependencies before executing task
-    const dependenciesValid = await verifyTaskDependencies(task);
-    if (!dependenciesValid) {
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `=== 定时任务 ${task.name} 依赖验证失败，取消执行 ===`,
-        type: "error",
-      });
-      return;
-    }
-
-    // Filter out tokens that don't exist in current tokens.value
-    const availableTokens = (
-      task.connectedTokens || task.selectedTokens
-    ).filter((tokenId) => {
-      return tokens.value.some((t) => t.id === tokenId);
-    });
-
-    const missingTokens = (task.connectedTokens || task.selectedTokens).filter(
-      (tokenId) => {
-        return !tokens.value.some((t) => t.id === tokenId);
-      },
-    );
-
-    if (missingTokens.length > 0) {
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `⚠️  跳过不存在的Token: ${missingTokens.join(", ")}`,
-        type: "warning",
-      });
-    }
-
-    if (availableTokens.length === 0) {
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `=== 定时任务 ${task.name} 没有可用的Token，取消执行 ===`,
-        type: "error",
-      });
-      return;
-    }
-
-    // Always use the latest selectedTokens from the task that exist in current tokens.value
-    selectedTokens.value = [...availableTokens];
-
-    // Task types share account connections and run state; account-level concurrency stays inside each task.
-    for (const taskName of normalizeTowerTasks(task.selectedTasks)) {
-      if (shouldStop.value) break;
-
-      if (
-        ["batchmengjing", "batchBuyDreamItems"].includes(taskName) &&
-        !ismengjingActivityOpen.value
-      ) {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `跳过任务: ${availableTasks.find((t) => t.value === taskName)?.label || taskName} (不在梦境开放时间)`,
-          type: "warning",
-        });
-        continue;
-      }
-
-      if (
-        ["batchTopUpArena", "batcharenafight"].includes(taskName) &&
-        !isarenaActivityOpen.value
-      ) {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `跳过任务: ${availableTasks.find((t) => t.value === taskName)?.label || taskName} (不在竞技场开放时间)`,
-          type: "warning",
-        });
-        continue;
-      }
-
-      if (
-        [
-          "climbWeirdTower",
-          "batchUseItems",
-          "batchMergeItems",
-          "batchUseAndMergeItems",
-          "batchClaimFreeEnergy",
-        ].includes(taskName) &&
-        !isWeirdTowerActivityOpen.value
-      ) {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `跳过任务: ${availableTasks.find((t) => t.value === taskName)?.label || taskName} (不在怪异塔开放时间)`,
-          type: "warning",
-        });
-        continue;
-      }
-
-      addLog({
-        time: new Date().toLocaleTimeString(),
-        message: `执行任务: ${availableTasks.find((t) => t.value === taskName)?.label || taskName}`,
-        type: "info",
-      });
-
-      // Call the task function dynamically
-      const taskFunction = getScheduledTask(taskName);
-      if (typeof taskFunction === "function") {
-        // For batch operations, pass isScheduledTask = true
-        // 具体的batch任务函数内部会使用ensureConnection管理并行连接
-        if (
-          [
-            "batchOpenBox",
-            "batchOpenBoxByPoints",
-            "batchFish",
-            "batchRecruit",
-            "batchLegacyGiftSendEnhanced",
-          ].includes(taskName)
-        ) {
-          await taskFunction(true);
-        } else if (taskName === "batchApplyLegion") {
-          await taskFunction(task.legionApplyTargetId);
-        } else {
-          await taskFunction();
-        }
-      } else {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `任务函数不存在: ${taskName}`,
-          type: "error",
-        });
-      }
-    }
-
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `=== 定时任务执行完成: ${task.name} ===`,
-      type: "success",
-    });
-  } catch (error) {
-    addLog({
-      time: new Date().toLocaleTimeString(),
-      message: `=== 定时任务执行失败: ${error.message} ===`,
-      type: "error",
-    });
-    console.error(
-      `[${new Date().toISOString()}] Error executing scheduled task ${task.name}:`,
-      error,
-    );
-  }
-};
-
-// 注: boxTypeOptions, fishTypeOptions 已从 @/utils/batch 导入
 
 const openHelperModal = (type) => {
   helperType.value = type;
@@ -5342,20 +3551,9 @@ const clearAllItems = () => {
 const loadSettings = (tokenId) => {
   try {
     const raw = localStorage.getItem(`daily-settings:${tokenId}`);
-    const defaultSettings = {
-      arenaFormation: 1,
-      towerFormation: 1,
-      bossFormation: 1,
-      bossTimes: 2,
-      claimBottle: true,
-      payRecruit: true,
-      openBox: true,
-      arenaEnable: true,
-      claimHangUp: true,
-      claimEmail: true,
-      blackMarketPurchase: true,
-    };
-    return raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
+    return raw
+      ? { ...defaultSettings, ...JSON.parse(raw) }
+      : { ...defaultSettings };
   } catch (error) {
     console.error("Failed to load settings:", error);
     return null;
@@ -5366,6 +3564,10 @@ const openSettings = (token) => {
   currentSettingsTokenId.value = token.id;
   currentSettingsTokenName.value = token.name;
   const saved = loadSettings(token.id);
+  if (!saved) return message.error("读取账号设置失败");
+  for (const key of Object.keys(currentSettings)) {
+    if (!Object.hasOwn(saved, key)) delete currentSettings[key];
+  }
   Object.assign(currentSettings, saved);
   showSettingsModal.value = true;
 };
@@ -5381,254 +3583,17 @@ const saveSettings = () => {
   }
 };
 
-// Task Template Functions
-
-const loadTaskTemplates = () => {
-  const templates = localStorage.getItem("task-templates");
-  const parsed = templates ? JSON.parse(templates) : [];
-  taskTemplates.value = parsed;
-  return parsed;
-};
-
-const openApplyTemplateModal = () => {
-  // 加载模板列表
-  loadTaskTemplates();
-  // 重置选择
-  selectedTemplateId.value = null;
-  selectedTokensForApply.value = [];
-  showApplyTemplateModal.value = true;
-};
-
-const handleSelectAllForApply = (checked) => {
-  if (checked) {
-    selectedTokensForApply.value = sortedTokens.value.map((token) => token.id);
-  } else {
-    selectedTokensForApply.value = [];
-  }
-};
-
-const applyTemplate = () => {
-  if (!selectedTemplateId.value || selectedTokensForApply.value.length === 0) {
-    message.error("请选择模板和要应用的账号");
-    return;
-  }
-
-  // 找到选中的模板
-  const templates = loadTaskTemplates();
-  const template = templates.find((t) => t.id === selectedTemplateId.value);
-  if (!template) {
-    message.error("模板不存在");
-    return;
-  }
-
-  // 应用模板到选中的账号
-  let successCount = 0;
-  selectedTokensForApply.value.forEach((tokenId) => {
-    // 保存账号设置时同时保存模板ID
-    const accountSettings = {
-      ...template.settings,
-      templateId: template.id, // 记录模板ID
-    };
-    localStorage.setItem(
-      `daily-settings:${tokenId}`,
-      JSON.stringify(accountSettings),
-    );
-    successCount++;
-  });
-
-  message.success(`已成功应用模板到 ${successCount} 个账号`);
-  showApplyTemplateModal.value = false;
-};
-
-// Template Manager Functions
-const openTemplateManagerModal = () => {
-  // 加载模板列表
-  loadTaskTemplates();
-  showTemplateManagerModal.value = true;
-};
-
-const openEditTemplateModal = (template) => {
-  // 加载模板数据到当前编辑模板
-  currentTemplateId.value = template.id;
-  currentTemplateName.value = template.name;
-  Object.assign(currentTemplate, template.settings);
-  showTaskTemplateModal.value = true;
-};
-
-const updateTaskTemplate = () => {
-  if (!currentTemplateName.value.trim()) {
-    message.error("请输入模板名称");
-    return;
-  }
-
-  // 找到并更新模板
-  const templates = loadTaskTemplates();
-  const templateIndex = templates.findIndex(
-    (t) => t.id === currentTemplateId.value,
-  );
-  if (templateIndex === -1) {
-    message.error("模板不存在");
-    return;
-  }
-
-  // 更新模板
-  templates[templateIndex] = {
-    ...templates[templateIndex],
-    name: currentTemplateName.value.trim(),
-    settings: {
-      ...currentTemplate,
-    },
-    updatedAt: new Date().toISOString(),
-  };
-
-  // 保存模板到localStorage
-  localStorage.setItem("task-templates", JSON.stringify(templates));
-
-  // 更新模板列表
-  taskTemplates.value = templates;
-
-  message.success(`已更新模板 "${templates[templateIndex].name}"`);
-  showTaskTemplateModal.value = false;
-
-  // 重置编辑状态
-  resetTemplateForm();
-};
-
-const deleteTaskTemplate = (templateId) => {
-  // 确认删除
-  // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
-  if (confirm("确定要删除这个模板吗？")) {
-    // 找到并删除模板
-    const templates = loadTaskTemplates();
-    const filteredTemplates = templates.filter((t) => t.id !== templateId);
-
-    // 保存模板到localStorage
-    localStorage.setItem("task-templates", JSON.stringify(filteredTemplates));
-
-    // 更新模板列表
-    taskTemplates.value = filteredTemplates;
-
-    message.success("模板已删除");
-  }
-};
-
-const resetTemplateForm = () => {
-  currentTemplateId.value = null;
-  currentTemplateName.value = "";
-  Object.assign(currentTemplate, {
-    arenaFormation: 1,
-    towerFormation: 1,
-    bossFormation: 1,
-    bossTimes: 2,
-    claimBottle: true,
-    payRecruit: true,
-    openBox: true,
-    arenaEnable: true,
-    claimHangUp: true,
-    claimEmail: true,
-    blackMarketPurchase: true,
-  });
-};
-
-const openAccountTemplateModal = () => {
-  // 加载账号模板引用关系
-  loadAccountTemplateReferences();
-  showAccountTemplateModal.value = true;
-};
-
-const loadAccountTemplateReferences = () => {
-  const templates = loadTaskTemplates();
-  const references = [];
-
-  // 遍历所有账号，获取其模板引用
-  sortedTokens.value.forEach((token) => {
-    const settingsStr = localStorage.getItem(`daily-settings:${token.id}`);
-    if (settingsStr) {
-      try {
-        const settings = JSON.parse(settingsStr);
-        const templateId = settings.templateId;
-        const template = templates.find((t) => t.id === templateId);
-
-        references.push({
-          tokenId: token.id,
-          tokenName: token.name,
-          templateId,
-          templateName: template ? template.name : "未引用模板",
-        });
-      } catch (e) {
-        console.error(`解析账号 ${token.name} 的设置失败:`, e);
-      }
-    } else {
-      // 没有设置的账号
-      references.push({
-        tokenId: token.id,
-        tokenName: token.name,
-        templateId: null,
-        templateName: "未引用模板",
-      });
-    }
-  });
-
-  accountTemplateReferences.value = references;
-  filteredAccountTemplates.value = references;
-};
-
-const filterAccountTemplates = () => {
-  if (!selectedTemplateForFilter.value) {
-    filteredAccountTemplates.value = accountTemplateReferences.value;
-  } else {
-    filteredAccountTemplates.value = accountTemplateReferences.value.filter(
-      (item) => item.templateId === selectedTemplateForFilter.value,
-    );
-  }
-};
-
-const openNewTemplateModal = () => {
-  // 重置表单，准备创建新模板
-  resetTemplateForm();
-  showTaskTemplateModal.value = true;
-};
-
-// 修改saveTaskTemplate函数，支持新增和编辑
-const saveTaskTemplate = () => {
-  if (!currentTemplateName.value.trim()) {
-    message.error("请输入模板名称");
-    return;
-  }
-
-  const templates = loadTaskTemplates();
-
-  if (currentTemplateId.value) {
-    // 更新现有模板
-    updateTaskTemplate();
-  } else {
-    // 创建新模板
-    const template = {
-      id: Date.now().toString(),
-      name: currentTemplateName.value.trim(),
-      settings: {
-        ...currentTemplate,
-      },
-      createdAt: new Date().toISOString(),
-    };
-
-    // 添加新模板
-    templates.push(template);
-    localStorage.setItem("task-templates", JSON.stringify(templates));
-
-    // 更新模板列表
-    taskTemplates.value = templates;
-
-    message.success(`已保存模板 "${template.name}"`);
-    showTaskTemplateModal.value = false;
-
-    // 重置表单
-    resetTemplateForm();
-  }
-};
-
 const currentRunningTokenId = ref(null);
-const currentProgress = ref(0);
+const currentProgress = computed(() => {
+  const ids = selectedTokens.value;
+  if (!ids.length) return 0;
+  const done = ids.filter((id) =>
+    ["completed", "failed", "stopped", "pending"].includes(
+      tokenStatus.value[id],
+    ),
+  ).length;
+  return Math.round((done * 100) / ids.length);
+});
 const logs = ref([]);
 const logContainer = ref(null);
 const autoScrollLog = ref(true);
@@ -5661,13 +3626,18 @@ const isIndeterminate = computed(
     selectedTokens.value.length < tokens.value.length,
 );
 
-const handleSelectAll = (checked) => {
-  if (checked) {
-    selectedTokens.value = tokens.value.map((t) => t.id);
-  } else {
-    selectedTokens.value = [];
-  }
-};
+const groupSelection = createGroupSelection([], (id) =>
+  tokenStore.getValidGroupTokenIds(id),
+);
+function setSelection({ ids, groups }) {
+  selectedGroups.value = groups;
+  manualAccounts.value = ids;
+}
+const updateSelection = (ids) => setSelection(groupSelection.select(ids));
+const handleSelectAll = (checked) =>
+  setSelection(
+    groupSelection.select(checked ? tokens.value.map((t) => t.id) : [], true),
+  );
 
 const getStatusType = (tokenId) => {
   const status = tokenStatus.value[tokenId];
@@ -5732,6 +3702,7 @@ const deselectAllNewGroup = () => {
 const deleteGroup = (groupId) => {
   // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
   if (confirm("确定要删除这个分组吗？分组中的token不会被删除。")) {
+    if (selectedGroups.value.includes(groupId)) toggleGroupSelection(groupId);
     tokenStore.deleteTokenGroup(groupId);
     message.success("分组已删除");
   }
@@ -5780,55 +3751,18 @@ const cancelEditGroup = () => {
   editingGroupColor.value = "";
 };
 
-/**
- * 切换分组选择状态
- */
-const toggleGroupSelection = (groupId) => {
-  const index = selectedGroups.value.indexOf(groupId);
-  if (index > -1) {
-    selectedGroups.value.splice(index, 1);
-  } else {
-    selectedGroups.value.push(groupId);
-  }
-
-  // 更新selectedTokens
-  updateSelectedTokensFromGroups();
-};
-
-/**
- * 判断分组是否被选中
- */
-const isGroupSelected = (groupId) => {
-  return selectedGroups.value.includes(groupId);
-};
-
-/**
- * 根据选中的分组更新selectedTokens
- */
-const updateSelectedTokensFromGroups = () => {
-  const tokenIds = new Set();
-
-  selectedGroups.value.forEach((groupId) => {
-    const validTokenIds = tokenStore.getValidGroupTokenIds(groupId);
-    validTokenIds.forEach((id) => tokenIds.add(id));
-  });
-
-  selectedTokens.value = Array.from(tokenIds);
-};
-
-/**
- * 一键清除所有分组选择
- */
-const clearAllGroupSelection = () => {
-  selectedGroups.value = [];
-  selectedTokens.value = [];
-};
+const toggleGroupSelection = (id) => setSelection(groupSelection.toggle(id));
+const isGroupSelected = (id) =>
+  !scheduledAccounts.value && selectedGroups.value.includes(id);
+const clearAllGroupSelection = () => handleSelectAll(false);
 
 /**
  * 添加token到分组
  */
 const addTokenToSelectedGroup = (groupId, tokenId) => {
   tokenStore.addTokenToGroup(groupId, tokenId);
+  if (selectedGroups.value.includes(groupId))
+    setSelection(groupSelection.refresh());
   message.success("已将token添加到分组");
 };
 
@@ -5837,6 +3771,8 @@ const addTokenToSelectedGroup = (groupId, tokenId) => {
  */
 const removeTokenFromSelectedGroup = (groupId, tokenId) => {
   tokenStore.removeTokenFromGroup(groupId, tokenId);
+  if (selectedGroups.value.includes(groupId))
+    setSelection(groupSelection.refresh());
   message.success("已将token从分组移除");
 };
 
@@ -5847,44 +3783,18 @@ const getValidGroupTokenIds = (groupId) => {
   return tokenStore.getValidGroupTokenIds(groupId);
 };
 
-/**
- * 获取分组中的token列表
- */
-
-// 注: pickArenaTargetId, FISH_TARGET, ARENA_TARGET, getTodayStartSec, isTodayAvailable, calculateMonthProgress 已从 @/utils/batch 导入
-
-const addLog = (log) => {
-  // 添加日志数据到数组
-  logs.value.push(log);
-
-  // 限制logs数组大小，防止内存占用过大
-  const maxLogEntries = batchSettings.maxLogEntries || 1000;
-  if (logs.value.length > maxLogEntries) {
-    logs.value = logs.value.slice(-maxLogEntries);
-  }
-
-  // 尝试DOM操作，但不依赖nextTick确保日志显示
-  // 在后台运行时，浏览器可能会限制DOM操作
-  try {
-    if (logContainer.value && autoScrollLog.value) {
-      // 直接尝试滚动，不使用nextTick
-      logContainer.value.scrollTop = logContainer.value.scrollHeight;
-    }
-  } catch (error) {
-    // 忽略DOM操作错误，确保日志数据仍然被记录
-    console.warn("Failed to scroll log container:", error);
-  }
-
-  // 同时使用nextTick作为后备，确保在页面回到前台时能正确滚动
-  nextTick(() => {
-    try {
-      if (logContainer.value && autoScrollLog.value) {
-        logContainer.value.scrollTop = logContainer.value.scrollHeight;
-      }
-    } catch (error) {
-      // 忽略错误
-    }
-  });
+const logManager = createLogManager({
+  logs,
+  logContainer,
+  autoScrollLog,
+  batchSettings,
+  nextTick,
+});
+const { addLog } = logManager;
+const copyLogs = () => logManager.copyLogs(message);
+const clearLogs = () => {
+  logManager.clearLogs();
+  message.success("日志已清空");
 };
 
 watch(autoScrollLog, (newValue) => {
@@ -5899,29 +3809,6 @@ watch(autoScrollLog, (newValue) => {
     });
   }
 });
-
-const copyLogs = () => {
-  if (logs.value.length === 0) {
-    message.warning("没有可复制的日志");
-    return;
-  }
-  const logText = logs.value
-    .map((log) => `${log.time} ${log.message}`)
-    .join("\n");
-  navigator.clipboard
-    .writeText(logText)
-    .then(() => {
-      message.success("日志已复制到剪贴板");
-    })
-    .catch((err) => {
-      message.error(`复制日志失败: ${err.message}`);
-    });
-};
-
-const clearLogs = () => {
-  logs.value = [];
-  message.success("日志已清空");
-};
 
 const waitForConnection = async (
   tokenId,
@@ -6328,7 +4215,61 @@ const startBatch = async () => {
   else message.success("批量任务执行结束");
 };
 
+function getClosedActivity(name) {
+  if (
+    ["batchmengjing", "batchBuyDreamItems"].includes(name) &&
+    !ismengjingActivityOpen.value
+  )
+    return "梦境";
+  if (
+    ["batchTopUpArena", "batcharenafight"].includes(name) &&
+    !isarenaActivityOpen.value
+  )
+    return "竞技场";
+  if (
+    [
+      "climbWeirdTower",
+      "batchUseItems",
+      "batchMergeItems",
+      "batchUseAndMergeItems",
+      "batchClaimFreeEnergy",
+    ].includes(name) &&
+    !isWeirdTowerActivityOpen.value
+  )
+    return "怪异塔";
+}
+const {
+  scheduledTasks,
+  saveScheduledTasks,
+  showTasksModal,
+  showTaskModal,
+  editingTask,
+  openTaskModal,
+  saveTask,
+  deleteTask,
+  toggleTaskEnabled,
+  executingTaskIds,
+  activeScheduleId,
+  manualExecuteTask,
+  cancelPending,
+  taskCountdowns,
+  shortestCountdownTask,
+} = useBatchSchedules({
+  tokens,
+  scheduledAccounts,
+  tokenStatus,
+  isRunning,
+  shouldStop,
+  resolve: getScheduledTask,
+  getClosedActivity,
+  batchSettings,
+  message,
+  addLog,
+  now: warGuessNow,
+});
+
 const stopBatch = () => {
+  cancelPending();
   shouldStop.value = true;
   addLog({
     time: new Date().toLocaleTimeString(),
@@ -6387,6 +4328,17 @@ const stopBatch = () => {
   overflow-wrap: anywhere;
 }
 
+.header-info-bar,
+.header-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background-color: var(--bg-tertiary);
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+}
+
 .header-title-row h2 {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -6426,52 +4378,6 @@ const stopBatch = () => {
   flex-wrap: nowrap;
 }
 
-/* Cron Parser Styles */
-.cron-parser {
-  margin-top: 12px;
-  padding: 12px;
-  background-color: var(--bg-tertiary);
-  border-radius: 8px;
-}
-
-.cron-validation {
-  margin-bottom: 12px;
-  padding: 8px;
-  border-radius: 4px;
-}
-
-.cron-validation.success {
-  background-color: rgba(24, 160, 88, 0.12);
-}
-
-.cron-validation.error {
-  background-color: rgba(235, 87, 87, 0.12);
-}
-
-.cron-next-runs h4 {
-  margin: 0 0 8px 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.cron-next-runs ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.cron-next-runs li {
-  padding: 6px 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.cron-next-runs li:last-child {
-  border-bottom: none;
-}
-
 .log-card :deep(.n-card__content) {
   flex: 1;
   display: flex;
@@ -6488,7 +4394,9 @@ const stopBatch = () => {
 .log-container {
   flex: 1;
   overflow-y: auto;
-  background: #f5f5f5;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
   padding: 10px;
   border-radius: 4px;
   margin-top: 10px;
@@ -6502,23 +4410,19 @@ const stopBatch = () => {
 }
 
 .log-item.error {
-  color: #d03050;
+  color: light-dark(#ac1837, #ff9aab);
 }
 
 .log-item.success {
-  color: #18a058;
+  color: light-dark(#08733f, #76dfae);
 }
 
 .log-item.warning {
-  color: #f0a020;
-}
-
-.log-item.info {
-  color: #333;
+  color: light-dark(#8b5100, #ffd080);
 }
 
 .time {
-  color: #999;
+  color: var(--text-secondary);
   margin-right: 8px;
 }
 
@@ -6544,7 +4448,7 @@ const stopBatch = () => {
 
 .setting-label {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
 }
 
 .setting-switches {
@@ -6558,7 +4462,7 @@ const stopBatch = () => {
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--border-light);
 }
 
 .switch-row:last-child {
@@ -6567,7 +4471,7 @@ const stopBatch = () => {
 
 .switch-label {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
 }
 
 .weird-tower-count-input {
@@ -6579,7 +4483,7 @@ const stopBatch = () => {
   display: inline-flex;
   align-items: center;
   height: 28px;
-  color: #666;
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -6719,9 +4623,9 @@ const stopBatch = () => {
   /* Token分组管理样式 */
   .group-selection-section {
     padding: 12px;
-    background-color: #f5f7fa;
+    background-color: var(--bg-tertiary);
     border-radius: 8px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--border-light);
   }
 
   .group-tag {

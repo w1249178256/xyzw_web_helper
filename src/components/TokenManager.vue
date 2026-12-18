@@ -143,7 +143,6 @@
 import {
   CloudUpload,
   CopyOutline,
-  Create,
   EllipsisHorizontal,
   Refresh,
   SyncCircle,
@@ -151,13 +150,11 @@ import {
 } from "@vicons/ionicons5";
 import { NIcon, useDialog, useMessage } from "naive-ui";
 import { h } from "vue";
-import { useGameRolesStore } from "@/stores/gameRoles";
 import { useLocalTokenStore } from "@/stores/localTokenManager";
 
 const message = useMessage();
 const dialog = useDialog();
 const localTokenStore = useLocalTokenStore();
-const gameRolesStore = useGameRolesStore();
 
 // 方法
 const maskToken = (token) => {
@@ -205,11 +202,6 @@ const getWSStatusText = (status) => {
 const getTokenMenuOptions = (tokenData) => {
   const options = [
     {
-      label: "编辑",
-      key: "edit",
-      icon: () => h(NIcon, null, { default: () => h(Create) }),
-    },
-    {
       label: "复制Token",
       key: "copy",
       icon: () => h(NIcon, null, { default: () => h(CopyOutline) }),
@@ -223,8 +215,7 @@ const getTokenMenuOptions = (tokenData) => {
       key: "refresh-url",
       icon: () => h(NIcon, null, { default: () => h(SyncCircle) }),
     });
-  } else {
-    // 手动添加的Token显示重新生成选项
+  } else if (tokenData.sourceUrl) {
     options.unshift({
       label: "刷新Token",
       key: "refresh",
@@ -247,9 +238,6 @@ const getTokenMenuOptions = (tokenData) => {
 // 处理Token菜单操作
 const handleTokenAction = (action, roleId, tokenData) => {
   switch (action) {
-    case "edit":
-      editToken(roleId, tokenData);
-      break;
     case "copy":
       copyToken(tokenData.token);
       break;
@@ -265,8 +253,12 @@ const handleTokenAction = (action, roleId, tokenData) => {
   }
 };
 
-const refreshTokens = () => {
-  localTokenStore.initTokenManager();
+const refreshTokens = async () => {
+  const loaded = await localTokenStore.initTokenManager();
+  if (!loaded) {
+    message.error("读取旧版数据失败");
+    return;
+  }
   message.success("Token数据已刷新");
 };
 
@@ -414,11 +406,6 @@ const removeToken = (roleId) => {
   });
 };
 
-// 编辑Token（暂时显示提示信息，后续可以实现编辑功能）
-const editToken = (_roleId) => {
-  message.info("编辑功能正在开发中");
-};
-
 // 复制Token到剪贴板
 const copyToken = async (token) => {
   try {
@@ -521,8 +508,6 @@ const importTokens = ({ file }) => {
 
       if (result.success) {
         message.success(result.message);
-        // 刷新游戏角色数据
-        gameRolesStore.fetchGameRoles();
       } else {
         message.error(result.message);
       }

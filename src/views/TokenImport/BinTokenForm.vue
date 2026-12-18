@@ -335,10 +335,3 @@ const handleImport = async () => {
   font-size: 12px;
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/bin",
-  "path": "/TokenImport/bin"
-}
-</route>

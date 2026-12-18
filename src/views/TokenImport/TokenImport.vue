@@ -1,32 +1,57 @@
 <template>
-  <div class="token-import-page">
-    <div class="container">
-      <!-- 页面头部 -->
-      <div class="page-header">
-        <div class="header-content">
-          <div class="header-top">
-            <img src="/icons/xiaoyugan.png" alt="XYZW" class="brand-logo" />
-            <!-- 主题切换按钮 -->
-            <ThemeToggle />
-          </div>
-          <h1>游戏Token管理</h1>
+  <main class="token-import-page">
+    <div class="account-container">
+      <header class="page-header">
+        <div class="page-title">
+          <img src="/icons/xiaoyugan.png" width="44" height="44" alt="" />
+          <h1>账号管理</h1>
+          <span v-if="tokenStore.hasTokens" class="count">{{
+            tokenStore.gameTokens.length
+          }}</span>
         </div>
-      </div>
-
-      <!-- 限流等待提示 -->
-      <NAlert
-        v-if="rateLimitWaiting"
-        type="warning"
-        style="margin-bottom: 16px"
-      >
-        {{ rateLimitMessage }}
-      </NAlert>
-
+        <nav v-if="tokenStore.hasTokens" aria-label="常用功能">
+          <n-button quaternary @click="openGame">
+            <template #icon>
+              <NIcon><GameControllerOutline /></NIcon>
+            </template>
+            打开游戏
+          </n-button>
+          <n-button quaternary @click="goToBatchTasks">
+            <template #icon>
+              <NIcon><ListOutline /></NIcon>
+            </template>
+            批量功能
+          </n-button>
+          <n-button quaternary @click="goToPushingLevels">
+            <template #icon>
+              <NIcon><RocketOutline /></NIcon>
+            </template>
+            主线推关
+          </n-button>
+        </nav>
+        <div class="header-actions">
+          <ThemeToggle />
+          <n-button
+            v-if="tokenStore.hasTokens"
+            type="primary"
+            @click="showImportForm = true"
+          >
+            <template #icon>
+              <NIcon><Add /></NIcon>
+            </template>
+            添加账号
+          </n-button>
+        </div>
+      </header>
+      <NAlert v-if="rateLimitWaiting" type="warning" class="rate-limit">{{
+        rateLimitMessage
+      }}</NAlert>
       <!-- Token导入区域 -->
       <a-modal
         class="token-import-modal"
         v-model:visible="showImportForm"
-        width="52rem"
+        width="min(52rem, calc(100vw - 24px))"
+        title-align="start"
         :footer="false"
         :default-visible="!tokenStore.hasTokens"
         :closable="!importLocked"
@@ -38,30 +63,29 @@
             <NIcon>
               <Add />
             </NIcon>
-            添加游戏Token
+            添加账号
           </h2>
         </template>
-        <div class="card-header">
-          <!-- 导入方式选择 -->
-          <n-radio-group
-            v-model:value="importMethod"
-            class="import-method-tabs"
-            size="small"
-            :disabled="importLocked"
+        <!-- 导入方式选择 -->
+        <n-radio-group
+          v-model:value="importMethod"
+          aria-label="导入方式"
+          class="import-method-tabs"
+          name="token-import-method"
+          size="small"
+          :disabled="importLocked"
+        >
+          <n-radio
+            v-for="method in importMethods"
+            :key="method.value"
+            :value="method.value"
+            >{{ method.label }}</n-radio
           >
-            <n-radio-button value="manual"> 手动输入 </n-radio-button>
-            <n-radio-button value="url"> URL获取 </n-radio-button>
-            <n-radio-button value="wxQrcode"> 微信扫码获取 </n-radio-button>
-            <n-radio-button value="mobile"> 手机号验证码 </n-radio-button>
-            <n-radio-button value="bin"> BIN多角色获取 </n-radio-button>
-            <n-radio-button value="singlebin"> BIN单角色获取 </n-radio-button>
-          </n-radio-group>
-        </div>
+        </n-radio-group>
 
-        <!-- One-click import from a backup / config file -->
         <div class="config-import-bar">
           <span class="config-import-tip">
-            已有备份文件？可直接导入账号与全部配置
+            已有备份？可一次导入账号和全部配置
           </span>
           <n-upload
             :show-file-list="false"
@@ -69,663 +93,235 @@
             :disabled="importLocked"
             :custom-request="handleImportConfigFile"
           >
-            <n-button :disabled="importLocked" size="small" type="info" ghost>
+            <n-button
+              :disabled="importLocked"
+              size="small"
+              type="primary"
+              ghost
+            >
               <template #icon>
-                <NIcon>
-                  <CloudUpload />
-                </NIcon>
+                <NIcon><CloudUpload /></NIcon>
               </template>
               导入配置
             </n-button>
           </n-upload>
         </div>
-        <div class="card-body">
-          <ManualTokenForm
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'manual'"
-          />
-          <UrlTokenForm
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'url'"
-          />
-          <WxQrcodeForm
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'wxQrcode'"
-          />
-          <MobileTokenForm
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'mobile'"
-          />
-          <BinTokenForm
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'bin'"
-          />
-          <SingleBinTokenForm
-            :restoring="restoringConfig"
-            @lock="(locked) => (binBusy = locked)"
-            @cancel="() => (showImportForm = false)"
-            @ok="() => (showImportForm = false)"
-            v-if="importMethod === 'singlebin'"
-          />
-        </div>
+        <ManualTokenForm
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'manual'"
+        />
+        <UrlTokenForm
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'url'"
+        />
+        <WxQrcodeForm
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'wxQrcode'"
+        />
+        <MobileTokenForm
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'mobile'"
+        />
+        <BinTokenForm
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'bin'"
+        />
+        <SingleBinTokenForm
+          :restoring="restoringConfig"
+          @lock="(locked) => (binBusy = locked)"
+          @cancel="showImportForm = false"
+          @ok="showImportForm = false"
+          v-if="importMethod === 'singlebin'"
+        />
       </a-modal>
 
-      <!-- Token列表 -->
-      <div v-if="tokenStore.hasTokens" class="tokens-section">
-        <div class="section-header">
-          <div class="section-main">
-            <div class="section-title-row">
-              <h2>我的Token列表 ({{ tokenStore.gameTokens.length }}个)</h2>
-              <n-radio-group v-model:value="viewMode" size="small">
-                <n-radio-button value="list">列表</n-radio-button>
-                <n-radio-button value="card">卡片</n-radio-button>
-              </n-radio-group>
-            </div>
-            <n-button-group size="small" class="sort-buttons">
-              <n-button
-                @click="toggleSort('name')"
-                :type="sortConfig.field === 'name' ? 'primary' : 'default'"
-              >
-                名称 {{ getSortIcon("name") }}
-              </n-button>
-              <n-button
-                @click="toggleSort('server')"
-                :type="sortConfig.field === 'server' ? 'primary' : 'default'"
-              >
-                服务器 {{ getSortIcon("server") }}
-              </n-button>
-              <n-button
-                @click="toggleSort('createdAt')"
-                :type="sortConfig.field === 'createdAt' ? 'primary' : 'default'"
-              >
-                创建时间 {{ getSortIcon("createdAt") }}
-              </n-button>
-              <n-button
-                @click="toggleSort('lastUsed')"
-                :type="sortConfig.field === 'lastUsed' ? 'primary' : 'default'"
-              >
-                最后使用 {{ getSortIcon("lastUsed") }}
-              </n-button>
-            </n-button-group>
-          </div>
-          <div class="header-actions">
-            <span class="multi-game-selection-count">
-              {{ isOpeningMultiGame ? "正在准备" : "已选" }}
-              {{ multiGameSelectedTokenIds.size }} 个
-            </span>
-            <n-button
-              size="small"
-              :disabled="isOpeningMultiGame"
-              @click="selectAllMultiGameTokens"
-            >
-              {{ allMultiGameTokensSelected ? "已全选" : "全选" }}
-            </n-button>
-            <n-button
-              size="small"
-              :disabled="
-                multiGameSelectedTokenIds.size === 0 || isOpeningMultiGame
+      <section v-if="tokenStore.hasTokens" aria-label="账号列表">
+        <div class="account-search">
+          <n-input
+            v-model:value="search"
+            clearable
+            placeholder="搜索账号名、区服或备注"
+            aria-label="搜索账号名、区服或备注"
+            ><template #prefix
+              ><NIcon><SearchOutline /></NIcon></template
+          ></n-input>
+          <span v-if="filtering" role="status"
+            >找到 {{ visibleTokens.length }} 个，已选 {{ selectedCount }} 个{{
+              hiddenSelected ? `（含筛选外 ${hiddenSelected} 个）` : ""
+            }}</span
+          >
+        </div>
+        <div class="toolbar" :class="{ rounded: viewMode === 'card' }">
+          <div class="selection">
+            <n-checkbox
+              :checked="allMultiGameTokensSelected"
+              :indeterminate="
+                visibleSelectedCount > 0 && !allMultiGameTokensSelected
               "
+              :disabled="isOpeningMultiGame || !visibleTokens.length"
+              @update:checked="toggleAll"
+              >{{ filtering ? "选本页" : "全选" }}</n-checkbox
+            >
+            <n-button
+              size="small"
+              quaternary
+              :disabled="!selectedCount || isOpeningMultiGame"
               @click="clearMultiGameTokenSelection"
             >
               清空
             </n-button>
             <n-button
-              type="warning"
-              :disabled="
-                multiGameSelectedTokenIds.size === 0 || isOpeningMultiGame
-              "
+              type="primary"
+              secondary
+              :disabled="!selectedCount || isOpeningMultiGame"
               :loading="isOpeningMultiGame"
               @click="openSelectedGames"
             >
-              <template #icon>
-                <NIcon>
-                  <GameController />
-                </NIcon>
-              </template>
-              批量进入游戏（{{ multiGameSelectedTokenIds.size }}）
+              <span aria-live="polite">
+                {{ isOpeningMultiGame ? "正在准备" : "批量进入游戏"
+                }}{{ selectedCount ? `（${selectedCount}）` : "" }}
+              </span>
             </n-button>
-            <n-button type="info" @click="openGame">
-              <template #icon>
-                <NIcon>
-                  <GameController />
-                </NIcon>
-              </template>
-              打开游戏
-            </n-button>
-            <n-button type="success" @click="goToDashboard">
-              <template #icon>
-                <NIcon>
-                  <List />
-                </NIcon>
-              </template>
-              批量功能
-            </n-button>
-            <n-button type="warning" @click="goToPushingLevels">
-              <template #icon>
-                <NIcon>
-                  <Rocket />
-                </NIcon>
-              </template>
-              主线推关
-            </n-button>
-
-            <n-button
-              v-if="!showImportForm"
-              type="primary"
-              @click="showImportForm = true"
-            >
-              <template #icon>
-                <NIcon>
-                  <Add />
-                </NIcon>
-              </template>
-              添加Token
-            </n-button>
-
-            <n-dropdown :options="bulkOptions" @select="handleBulkAction">
-              <n-button>
+          </div>
+          <div class="view-tools">
+            <div class="sort">
+              <select
+                :value="sortConfig.field"
+                aria-label="排序字段"
+                @change="toggleSort($event.target.value)"
+              >
+                <option
+                  v-for="field in sortFields"
+                  :value="field.value"
+                  :key="field.value"
+                >
+                  {{ field.label }}
+                </option>
+              </select>
+              <n-button
+                v-if="sortConfig.field !== 'manual'"
+                size="small"
+                quaternary
+                :aria-label="sortLabel"
+                :title="sortLabel"
+                @click="toggleSort(sortConfig.field)"
+              >
                 <template #icon>
                   <NIcon>
-                    <Menu />
+                    <ArrowUpOutline v-if="sortConfig.direction === 'asc'" />
+                    <ArrowDownOutline v-else />
                   </NIcon>
                 </template>
-                批量操作
               </n-button>
+            </div>
+            <div class="view-switch" role="group" aria-label="账号视图">
+              <button
+                type="button"
+                :aria-pressed="viewMode === 'list'"
+                title="列表"
+                aria-label="列表"
+                @click="viewMode = 'list'"
+              >
+                <NIcon><ListOutline /></NIcon><span>列表</span>
+              </button>
+              <button
+                type="button"
+                :aria-pressed="viewMode === 'card'"
+                title="卡片"
+                aria-label="卡片"
+                @click="viewMode = 'card'"
+              >
+                <NIcon><GridOutline /></NIcon><span>卡片</span>
+              </button>
+            </div>
+            <n-dropdown
+              trigger="click"
+              placement="bottom-end"
+              :options="bulkOptions"
+              @select="handleBulkAction"
+            >
+              <n-button
+                :disabled="filtering"
+                aria-haspopup="menu"
+                :title="filtering ? '清除搜索后可管理全部账号' : '管理全部账号'"
+                >批量操作<NIcon class="chevron"><ChevronDownOutline /></NIcon
+              ></n-button>
             </n-dropdown>
           </div>
         </div>
-
-        <div class="tokens-grid" v-if="viewMode === 'card'">
-          <a-card
-            v-for="(gameToken, tokenIndex) in sortedTokens"
-            :key="gameToken.id"
-            draggable="true"
-            @dragstart="handleDragStart(tokenIndex, $event)"
-            @dragover="handleDragOver($event)"
-            @drop="handleDrop(tokenIndex, $event)"
-            class="token-card"
-            :class="{
-              active: selectedTokenId === gameToken.id,
-            }"
-            @click="selectToken(gameToken)"
-          >
-            <template #title>
-              <a-space class="token-name" align="center">
-                <span
-                  class="multi-game-token-checkbox"
-                  @click.stop
-                  @mousedown.stop
-                  @dragstart.stop.prevent
-                >
-                  <n-checkbox
-                    :checked="multiGameSelectedTokenIds.has(gameToken.id)"
-                    :disabled="isOpeningMultiGame"
-                    :aria-label="`选择 ${gameToken.name} 批量进入游戏`"
-                    @click.stop
-                    @update:checked="
-                      (checked) =>
-                        setMultiGameTokenSelected(gameToken.id, checked)
-                    "
-                  />
-                </span>
-                <n-avatar
-                  v-if="gameToken.avatar"
-                  :src="gameToken.avatar"
-                  round
-                  size="small"
-                  fallback-src="/icons/xiaoyugan.png"
-                />
-                {{ gameToken.name }}
-                <a-tag
-                  :color="getServerTagColor(gameToken.id)"
-                  v-if="gameToken.server"
-                  >{{ gameToken.server }}</a-tag
-                >
-                <!-- 连接状态指示器 -->
-                <a-badge
-                  :status="getTokenStyle(gameToken.id)"
-                  :text="getConnectionStatusText(gameToken.id)"
-                />
-                <!-- 连接状态文字 -->
-                <!-- <a-tag color="green">
-                  {{ getConnectionStatusText(token.id) }}
-                </a-tag> -->
-              </a-space>
-            </template>
-            <template #extra>
-              <n-dropdown
-                :options="getTokenActions(gameToken)"
-                @select="(key) => handleTokenAction(key, gameToken)"
-              >
-                <n-button text>
-                  <template #icon>
-                    <NIcon>
-                      <EllipsisHorizontal />
-                    </NIcon>
-                  </template>
-                </n-button>
-              </n-dropdown>
-            </template>
-
-            <template #default>
-              <NAlert
-                v-if="getLoginError(gameToken.id)"
-                type="error"
-                class="token-login-error"
-                @click.stop
-              >
-                {{ getLoginError(gameToken.id) }}
-              </NAlert>
-              <div class="token-display">
-                <span class="token-label">Token:</span>
-                <code class="token-value">{{
-                  maskToken(gameToken.token)
-                }}</code>
-              </div>
-
-              <!-- 备注信息 -->
-              <div
-                v-if="editingRemark === gameToken.id"
-                class="token-remark token-remark-edit"
-                @click.stop
-              >
-                <span class="remark-label">备注：</span>
-                <n-input
-                  v-model:value="tempRemarks[gameToken.id]"
-                  type="textarea"
-                  :rows="2"
-                  placeholder="添加备注信息..."
-                  @blur="saveRemark(gameToken)"
-                  @keyup.enter="saveRemark(gameToken)"
-                  @keyup.esc="cancelEditRemark()"
-                  autofocus
-                />
-              </div>
-              <div
-                v-else
-                class="token-remark"
-                @click.stop="startEditRemark(gameToken)"
-              >
-                <span class="remark-label">备注：</span>
-                <span class="remark-value">{{
-                  gameToken.remark || "点击添加备注"
-                }}</span>
-                <NIcon style="margin-left: 4px; color: var(--text-tertiary)">
-                  <Create />
-                </NIcon>
-              </div>
-
-              <a-button
-                :loading="refreshingTokens.has(gameToken.id)"
-                @click.stop="refreshToken(gameToken)"
-              >
-                <template #icon>
-                  <NIcon>
-                    <Refresh />
-                  </NIcon>
-                </template>
-                {{ gameToken.sourceUrl ? "刷新" : "重新获取" }}
-              </a-button>
-
-              <div class="token-timestamps">
-                <div class="timestamp-item">
-                  <span class="timestamp-label">创建：</span>
-                  <span class="timestamp-value">{{
-                    formatTime(gameToken.createdAt)
-                  }}</span>
-                </div>
-                <div class="timestamp-item">
-                  <span class="timestamp-label">使用：</span>
-                  <span class="timestamp-value">{{
-                    formatTime(gameToken.lastUsed)
-                  }}</span>
-                </div>
-              </div>
-
-              <!-- 存储类型信息 -->
-              <div class="storage-info">
-                <div class="storage-item">
-                  <span class="storage-label">存储类型：</span>
-                  <n-tag
-                    size="small"
-                    :type="
-                      gameToken.importMethod === 'url' ||
-                      gameToken.importMethod === 'bin' ||
-                      gameToken.importMethod === 'wxQrcode' ||
-                      gameToken.importMethod === 'mobile' ||
-                      gameToken.importMethod === 'wxForceLogout' ||
-                      gameToken.upgradedToPermanent
-                        ? 'success'
-                        : 'warning'
-                    "
-                  >
-                    {{
-                      gameToken.importMethod === "url" ||
-                      gameToken.importMethod === "bin" ||
-                      gameToken.importMethod === "wxQrcode" ||
-                      gameToken.importMethod === "mobile" ||
-                      gameToken.importMethod === "wxForceLogout" ||
-                      gameToken.upgradedToPermanent
-                        ? "长期有效"
-                        : "临时存储"
-                    }}
-                  </n-tag>
-                </div>
-
-                <!-- 升级选项（仅对临时存储的token显示） -->
-                <div
-                  v-if="
-                    !(
-                      gameToken.importMethod === 'url' ||
-                      gameToken.importMethod === 'bin' ||
-                      gameToken.importMethod === 'wxQrcode' ||
-                      gameToken.importMethod === 'mobile' ||
-                      gameToken.importMethod === 'wxForceLogout' ||
-                      gameToken.upgradedToPermanent
-                    )
-                  "
-                  class="storage-upgrade"
-                >
-                  <n-button
-                    size="tiny"
-                    type="success"
-                    ghost
-                    @click.stop="upgradeTokenToPermanent(gameToken)"
-                  >
-                    <template #icon>
-                      <NIcon>
-                        <Star />
-                      </NIcon>
-                    </template>
-                    升级为长期有效
-                  </n-button>
-                </div>
-              </div>
-            </template>
-            <template #actions>
-              <n-button
-                type="primary"
-                size="large"
-                block
-                :loading="connectingTokens.has(gameToken.id)"
-                @click="startTaskManagement(gameToken)"
-              >
-                <template #icon>
-                  <NIcon>
-                    <Home />
-                  </NIcon>
-                </template>
-                进入控制台
-              </n-button>
-            </template>
-          </a-card>
+        <div v-if="!visibleTokens.length" class="empty-state">
+          <p>没有匹配的账号</p>
+          <n-button @click="search = ''">清除搜索</n-button>
         </div>
-
-        <!-- List View -->
-        <div class="tokens-list" v-else>
-          <n-card
-            v-for="(gameToken, tokenIndex) in sortedTokens"
-            :key="gameToken.id"
-            draggable="true"
-            @dragstart="handleDragStart(tokenIndex, $event)"
-            @dragover="handleDragOver($event)"
-            @drop="handleDrop(tokenIndex, $event)"
-            size="small"
-            style="margin-bottom: 8px"
-            hoverable
-            @click="selectToken(gameToken)"
-            :class="{ active: selectedTokenId === gameToken.id }"
-          >
-            <n-space justify="space-between" align="center">
-              <!-- Info -->
-              <n-space align="center" :size="6">
-                <span
-                  class="multi-game-token-checkbox"
-                  @click.stop
-                  @mousedown.stop
-                  @dragstart.stop.prevent
-                >
-                  <n-checkbox
-                    :checked="multiGameSelectedTokenIds.has(gameToken.id)"
-                    :disabled="isOpeningMultiGame"
-                    :aria-label="`选择 ${gameToken.name} 批量进入游戏`"
-                    @click.stop
-                    @update:checked="
-                      (checked) =>
-                        setMultiGameTokenSelected(gameToken.id, checked)
-                    "
-                  />
-                </span>
-                <!-- 连接状态 - 移动到最前端显示 -->
-                <div style="min-width: 65px">
-                  <a-badge
-                    :status="getTokenStyle(gameToken.id)"
-                    :text="getConnectionStatusText(gameToken.id)"
-                  />
-                </div>
-                <!-- Avatar -->
-                <n-avatar
-                  v-if="gameToken.avatar"
-                  :src="gameToken.avatar"
-                  round
-                  size="small"
-                  fallback-src="/icons/xiaoyugan.png"
-                />
-
-                <!-- Token基本信息 -->
-                <div style="min-width: 100px">
-                  <div
-                    style="
-                      display: flex;
-                      align-items: center;
-                      flex-wrap: wrap;
-                      gap: 2px;
-                    "
-                  >
-                    <span style="font-weight: bold; font-size: 0.95em">{{
-                      gameToken.name
-                    }}</span>
-                    <n-tag
-                      size="small"
-                      :type="getServerTagType(gameToken.id)"
-                      v-if="gameToken.server"
-                      >{{ gameToken.server }}</n-tag
-                    >
-                    <!-- 备注信息 - 显示在服务器信息后面 -->
-                    <div
-                      v-if="editingRemark === gameToken.id"
-                      style="
-                        font-size: 0.75em;
-                        display: flex;
-                        align-items: center;
-                        gap: 4px;
-                      "
-                      @click.stop
-                    >
-                      <i
-                        class="i-mdi:note-outline"
-                        style="margin-right: 1px"
-                      ></i>
-                      <n-input
-                        v-model:value="tempRemarks[gameToken.id]"
-                        size="small"
-                        placeholder="添加备注..."
-                        @blur="saveRemark(gameToken)"
-                        @keyup.enter="saveRemark(gameToken)"
-                        @keyup.esc="cancelEditRemark()"
-                        autofocus
-                        style="width: 150px"
-                      />
-                    </div>
-                    <div
-                      v-else
-                      style="
-                        font-size: 0.75em;
-                        color: var(--text-secondary);
-                        white-space: nowrap;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                        cursor: pointer;
-                        display: flex;
-                        align-items: center;
-                        gap: 4px;
-                      "
-                      @click.stop="startEditRemark(gameToken)"
-                    >
-                      <i
-                        class="i-mdi:note-outline"
-                        style="margin-right: 1px"
-                      ></i>
-                      {{ gameToken.remark || "点击添加备注" }}
-                      <NIcon
-                        style="font-size: 0.8em; color: var(--text-tertiary)"
-                      >
-                        <Create />
-                      </NIcon>
-                    </div>
-                  </div>
-                </div>
-              </n-space>
-
-              <!-- Actions -->
-              <n-space>
-                <!-- 存储类型 -->
-                <n-tag
-                  size="small"
-                  :type="
-                    gameToken.importMethod === 'url' ||
-                    gameToken.importMethod === 'bin' ||
-                    gameToken.importMethod === 'wxQrcode' ||
-                    gameToken.importMethod === 'mobile' ||
-                    gameToken.importMethod === 'wxForceLogout' ||
-                    gameToken.upgradedToPermanent
-                      ? 'success'
-                      : 'warning'
-                  "
-                >
-                  {{
-                    gameToken.importMethod === "url" ||
-                    gameToken.importMethod === "bin" ||
-                    gameToken.importMethod === "wxQrcode" ||
-                    gameToken.importMethod === "mobile" ||
-                    gameToken.importMethod === "wxForceLogout" ||
-                    gameToken.upgradedToPermanent
-                      ? "长期"
-                      : "临时"
-                  }}
-                </n-tag>
-
-                <!-- 升级选项（仅对临时存储的token显示） -->
-                <n-button
-                  v-if="
-                    !(
-                      gameToken.importMethod === 'url' ||
-                      gameToken.importMethod === 'bin' ||
-                      gameToken.importMethod === 'wxQrcode' ||
-                      gameToken.importMethod === 'mobile' ||
-                      gameToken.importMethod === 'wxForceLogout' ||
-                      gameToken.upgradedToPermanent
-                    )
-                  "
-                  size="small"
-                  type="success"
-                  ghost
-                  @click.stop="upgradeTokenToPermanent(gameToken)"
-                >
-                  <template #icon>
-                    <NIcon>
-                      <Star />
-                    </NIcon>
-                  </template>
-                  升级
-                </n-button>
-
-                <n-button
-                  size="small"
-                  type="primary"
-                  :loading="connectingTokens.has(gameToken.id)"
-                  @click.stop="startTaskManagement(gameToken)"
-                >
-                  <template #icon>
-                    <NIcon>
-                      <Home />
-                    </NIcon>
-                  </template>
-                  控制台
-                </n-button>
-                <n-button
-                  size="small"
-                  @click.stop="refreshToken(gameToken)"
-                  :loading="refreshingTokens.has(gameToken.id)"
-                >
-                  <template #icon>
-                    <NIcon>
-                      <Refresh />
-                    </NIcon>
-                  </template>
-                  刷新
-                </n-button>
-                <n-dropdown
-                  :options="getTokenActions(gameToken)"
-                  @select="(key) => handleTokenAction(key, gameToken)"
-                >
-                  <n-button size="small" circle @click.stop>
-                    <template #icon>
-                      <NIcon>
-                        <EllipsisHorizontal />
-                      </NIcon>
-                    </template>
-                  </n-button>
-                </n-dropdown>
-              </n-space>
-            </n-space>
-            <NAlert
-              v-if="getLoginError(gameToken.id)"
-              type="error"
-              class="token-login-error"
-              @click.stop
-            >
-              {{ getLoginError(gameToken.id) }}
-            </NAlert>
-          </n-card>
-        </div>
-      </div>
-
-      <!-- 空状态 -->
-      <a-empty v-if="!tokenStore.hasTokens && !showImportForm">
-        <template #image>
-          <i class="mdi:bed-empty"></i>
-        </template>
-        还没有导入任何Token
-        <a-button type="link" @click="openshowImportForm"
-          >打开Token管理</a-button
+        <div
+          v-else
+          :class="viewMode === 'card' ? 'tokens-grid' : 'tokens-list'"
         >
-      </a-empty>
+          <TokenAccount
+            v-for="(account, index) in visibleTokens"
+            :key="account.id"
+            :token="account"
+            :card="viewMode === 'card'"
+            :can-move-up="!filtering && index > 0"
+            :can-move-down="!filtering && index < sortedTokens.length - 1"
+            :active="selectedTokenId === account.id"
+            :status="getConnectionStatus(account.id)"
+            :authenticated="tokenStore.wsConnections[account.id]?.authenticated"
+            :error="tokenStore.wsConnections[account.id]?.lastError?.error"
+            :checked="multiGameSelectedTokenIds.has(account.id)"
+            :selection-locked="isOpeningMultiGame"
+            :connecting="connectingTokens.has(account.id)"
+            :refreshing="refreshingTokens.has(account.id)"
+            :draggable="!filtering"
+            @dragstart="handleDragStart(account.id, $event)"
+            @dragend="dragId = null"
+            @move="reorder(account.id, sortedTokens[index + $event]?.id)"
+            @dragover="handleDragOver"
+            @drop="handleDrop(account.id, $event)"
+            @check="setMultiGameTokenSelected(account.id, $event)"
+            @connect="selectToken(account)"
+            @console="startTaskManagement(account)"
+            @action="handleTokenAction($event, account)"
+            @remark="saveRemark(account.id, $event)"
+            @upgrade="upgradeTokenToPermanent(account)"
+          />
+        </div>
+      </section>
+      <section v-else-if="!showImportForm" class="empty-state">
+        <h2>{{ isImporting ? "正在导入账号…" : "还没有账号" }}</h2>
+        <template v-if="!isImporting">
+          <p>添加游戏账号，或从备份文件恢复账号和配置。</p>
+          <n-button type="primary" @click="showImportForm = true">
+            <template #icon>
+              <NIcon><Add /></NIcon>
+            </template>
+            添加账号
+          </n-button>
+        </template>
+      </section>
     </div>
-
     <!-- 编辑Token模态框 -->
     <n-modal
       v-model:show="showEditModal"
       preset="card"
-      title="编辑Token"
-      style="width: 500px"
+      title="编辑账号"
+      style="width: min(500px, calc(100vw - 24px))"
     >
       <n-form
         ref="editFormRef"
         :model="editForm"
         :rules="editRules"
-        label-placement="left"
-        label-width="80px"
+        label-placement="top"
       >
         <n-form-item label="名称" path="name">
           <n-input v-model:value="editForm.name" />
         </n-form-item>
-        <n-form-item label="Token字符串" path="token">
+        <n-form-item label="Token 字符串" path="token">
           <n-input
             v-model:value="editForm.token"
             type="textarea"
@@ -737,7 +333,7 @@
         <n-form-item label="服务器">
           <n-input v-model:value="editForm.server" />
         </n-form-item>
-        <n-form-item label="WebSocket地址">
+        <n-form-item label="WebSocket 地址">
           <n-input v-model:value="editForm.wsUrl" />
         </n-form-item>
         <n-form-item label="备注">
@@ -757,32 +353,26 @@
         </div>
       </template>
     </n-modal>
-  </div>
+  </main>
 </template>
 
 <script setup>
 import {
   Add,
+  ArrowDownOutline,
+  ArrowUpOutline,
+  ChevronDownOutline,
   CloudUpload,
-  Copy,
-  Create,
-  DownloadOutline,
-  EllipsisHorizontal,
-  GameController,
-  Home,
-  List,
-  Menu,
-  Refresh,
-  Rocket,
-  Star,
-  SyncCircle,
-  TrashBin,
+  GameControllerOutline,
+  GridOutline,
+  ListOutline,
+  RocketOutline,
+  SearchOutline,
 } from "@vicons/ionicons5";
 import lz4 from "lz4js";
 import { NAlert, NIcon, useDialog, useMessage } from "naive-ui";
 import {
   computed,
-  h,
   onMounted,
   onUnmounted,
   reactive,
@@ -791,8 +381,9 @@ import {
   watch,
 } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
-import useIndexedDB from "@/hooks/useIndexedDB";
+import { useBackupRestore } from "@/composables/useBackupRestore";
 
+import useIndexedDB from "@/hooks/useIndexedDB";
 import { $emit } from "@/stores/events/index.ts";
 import { selectedTokenId, useTokenStore } from "@/stores/tokenStore";
 import {
@@ -801,7 +392,6 @@ import {
   getBinPayload,
   getRoleBinFileName,
 } from "@/utils/binFile";
-import { restoreFullBackup, validateBackup } from "@/utils/fullBackup";
 import { prepareMultiGameLaunch } from "@/utils/gameLauncher";
 import {
   pruneTokenSelection,
@@ -809,15 +399,18 @@ import {
   toggleTokenSelection,
 } from "@/utils/gameSelection";
 import { scheduleAuthUserRequest, transformToken } from "@/utils/token";
+import { sortFields, useTokenSort } from "@/utils/tokenSort.js";
 import {
   generateBinFromCombUser,
   refreshTokenFromCombUser,
   roleIndexFromServerId,
 } from "@/utils/wechatForceLogout";
 import BinTokenForm from "./BinTokenForm.vue";
+import TokenAccount from "./components/TokenAccount.vue";
 import ManualTokenForm from "./ManualTokenForm.vue";
 import MobileTokenForm from "./MobileTokenForm.vue";
 import SingleBinTokenForm from "./SingleBinTokenForm.vue";
+import { filterAccounts, moveToken } from "./tokenPresentation.js";
 import UrlTokenForm from "./UrlTokenForm.vue";
 import WxQrcodeForm from "./WxQrcodeForm.vue";
 // 接收路由参数
@@ -828,6 +421,7 @@ const props = defineProps({
   wsUrl: String,
   api: String,
   auto: Boolean,
+  initialMethod: { type: String, default: "" },
 });
 const { getArrayBuffer, storeArrayBuffer, deleteArrayBuffer } = useIndexedDB();
 const router = useRouter();
@@ -840,16 +434,37 @@ const rateLimitWaiting = ref(false);
 const rateLimitMessage = ref("");
 
 // 响应式数据
-const showImportForm = ref(false);
+const showImportForm = ref(Boolean(props.initialMethod));
 const binBusy = ref(false);
-const restoringConfig = ref(false);
+const {
+  restoring: restoringConfig,
+  handleRestoreFile: handleImportConfigFile,
+} = useBackupRestore({
+  blocked: () => binBusy.value,
+  importPartial: importAccountConfig,
+});
 const importLocked = computed(() => binBusy.value || restoringConfig.value);
 const isImporting = ref(false);
 const showEditModal = ref(false);
 
 const editFormRef = ref(null);
 const editingToken = ref(null);
-const importMethod = ref("manual");
+const importMethods = [
+  { value: "manual", label: "手动输入" },
+  { value: "url", label: "URL 获取" },
+  { value: "wxQrcode", label: "微信扫码" },
+  { value: "mobile", label: "手机验证码" },
+  { value: "bin", label: "BIN 多角色" },
+  { value: "singlebin", label: "BIN 单角色" },
+];
+const importMethod = ref(props.initialMethod || "manual");
+watch(
+  () => props.initialMethod,
+  (method) => {
+    importMethod.value = method || "manual";
+    showImportForm.value = Boolean(method) || !tokenStore.hasTokens;
+  },
+);
 const refreshingTokens = ref(new Set());
 const connectingTokens = ref(new Set());
 
@@ -859,9 +474,6 @@ onBeforeRouteLeave(() => {
     return false;
   }
 });
-
-const getLoginError = (tokenId) =>
-  tokenStore.wsConnections[tokenId]?.lastError?.error || "";
 
 watch(
   () =>
@@ -893,74 +505,37 @@ watch(
     }
   },
 );
-// 从localStorage读取上次的视图模式，默认为列表视图
-const viewMode = ref(localStorage.getItem("tokenViewMode") || "list");
-const dragIndex = ref(null);
+const viewMode = ref(
+  localStorage.getItem("tokenViewMode") === "card" ? "card" : "list",
+);
+const dragId = ref(null);
 const multiGameSelectedTokenIds = ref(new Set());
+const selectedCount = computed(() => multiGameSelectedTokenIds.value.size);
 const isOpeningMultiGame = ref(false);
 
-// 备注编辑状态管理
-const editingRemark = ref(null); // 当前正在编辑备注的tokenId
-const tempRemarks = ref({}); // 临时保存编辑中的备注内容
-
-// 监听视图模式变化，保存到localStorage
-watch(viewMode, (newViewMode) => {
-  localStorage.setItem("tokenViewMode", newViewMode);
-});
-
-// 排序状态管理 - 从localStorage读取上次的排序设置
-const savedSortConfig = localStorage.getItem("tokenSortConfig");
-const sortConfig = ref(
-  savedSortConfig
-    ? JSON.parse(savedSortConfig)
-    : {
-        field: "createdAt", // 排序字段：name, server, createdAt, lastUsed
-        direction: "asc", // 排序方向：asc, desc
-      },
+watch(viewMode, (mode) => localStorage.setItem("tokenViewMode", mode));
+const { sortConfig, sortedTokens, toggleSort } = useTokenSort(
+  () => tokenStore.gameTokens,
 );
-
-// 排序后的游戏角色Token列表
-const sortedTokens = computed(() => {
-  if (sortConfig.value.field === "manual") {
-    return tokenStore.gameTokens;
-  }
-
-  return [...tokenStore.gameTokens].sort((tokenA, tokenB) => {
-    let valueA, valueB;
-
-    // 根据排序字段获取比较值
-    switch (sortConfig.value.field) {
-      case "name":
-        valueA = tokenA.name?.toLowerCase() || "";
-        valueB = tokenB.name?.toLowerCase() || "";
-        break;
-      case "server":
-        valueA = tokenA.server?.toLowerCase() || "";
-        valueB = tokenB.server?.toLowerCase() || "";
-        break;
-      case "createdAt":
-        valueA = new Date(tokenA.createdAt || 0).getTime();
-        valueB = new Date(tokenB.createdAt || 0).getTime();
-        break;
-      case "lastUsed":
-        valueA = new Date(tokenA.lastUsed || 0).getTime();
-        valueB = new Date(tokenB.lastUsed || 0).getTime();
-        break;
-      default:
-        valueA = tokenA.name?.toLowerCase() || "";
-        valueB = tokenB.name?.toLowerCase() || "";
-    }
-
-    // 根据排序方向比较值
-    if (valueA < valueB) {
-      return sortConfig.value.direction === "asc" ? -1 : 1;
-    }
-    if (valueA > valueB) {
-      return sortConfig.value.direction === "asc" ? 1 : -1;
-    }
-    return 0;
-  });
-});
+const search = ref("");
+const filtering = computed(() => Boolean(search.value.trim()));
+const visibleTokens = computed(() =>
+  filterAccounts(sortedTokens.value, search.value),
+);
+const visibleSelectedCount = computed(
+  () =>
+    visibleTokens.value.filter(({ id }) =>
+      multiGameSelectedTokenIds.value.has(id),
+    ).length,
+);
+const hiddenSelected = computed(
+  () => selectedCount.value - visibleSelectedCount.value,
+);
+const sortLabel = computed(() =>
+  sortConfig.value.direction === "asc"
+    ? "当前升序，切换为降序"
+    : "当前降序，切换为升序",
+);
 
 const selectedMultiGameTokens = computed(() =>
   sortedTokens.value.filter((token) =>
@@ -969,8 +544,8 @@ const selectedMultiGameTokens = computed(() =>
 );
 const allMultiGameTokensSelected = computed(
   () =>
-    sortedTokens.value.length > 0 &&
-    selectedMultiGameTokens.value.length === sortedTokens.value.length,
+    visibleTokens.value.length > 0 &&
+    visibleSelectedCount.value === visibleTokens.value.length,
 );
 
 function setMultiGameTokenSelected(tokenId, checked) {
@@ -981,8 +556,12 @@ function setMultiGameTokenSelected(tokenId, checked) {
   );
 }
 
-function selectAllMultiGameTokens() {
-  multiGameSelectedTokenIds.value = selectAllTokenIds(sortedTokens.value);
+function toggleAll(checked) {
+  multiGameSelectedTokenIds.value = selectAllTokenIds(
+    visibleTokens.value,
+    multiGameSelectedTokenIds.value,
+    checked,
+  );
 }
 
 function clearMultiGameTokenSelection() {
@@ -999,63 +578,32 @@ watch(
   },
 );
 
-// 切换排序
-const toggleSort = (field) => {
-  if (sortConfig.value.field === field) {
-    // 如果点击的是当前排序字段，则切换排序方向
-    sortConfig.value.direction =
-      sortConfig.value.direction === "asc" ? "desc" : "asc";
-  } else {
-    // 如果点击的是新的排序字段，则默认升序
-    sortConfig.value.field = field;
-    sortConfig.value.direction = "asc";
-  }
-
-  // 保存排序设置到localStorage
-  localStorage.setItem("tokenSortConfig", JSON.stringify(sortConfig.value));
-};
-
-// 获取排序图标
-const getSortIcon = (field) => {
-  if (sortConfig.value.field !== field) return null;
-  return sortConfig.value.direction === "asc" ? "↑" : "↓";
-};
-
-const handleDragStart = (index, event) => {
-  dragIndex.value = index;
+function handleDragStart(id, event) {
+  dragId.value = id;
   event.dataTransfer.effectAllowed = "move";
-  // 可以在这里设置拖拽时的预览图等
-};
+}
 
-const handleDragOver = (event) => {
-  event.preventDefault(); // 允许放置
-  event.dataTransfer.dropEffect = "move";
-};
-
-const handleDrop = (index, event) => {
+function handleDragOver(event) {
+  if (dragId.value == null) return;
   event.preventDefault();
-  if (dragIndex.value === null || dragIndex.value === index) return;
+  event.dataTransfer.dropEffect = "move";
+}
 
-  // 使用当前显示的列表（sortedTokens）来进行重新排序
-  // 这样可以确保用户看到的顺序就是最终保存的顺序
-  const currentTokens = [...sortedTokens.value];
-  const draggedItem = currentTokens[dragIndex.value];
+function handleDrop(id, event) {
+  if (dragId.value == null) return;
+  event.preventDefault();
+  reorder(dragId.value, id);
+  dragId.value = null;
+}
 
-  // 移动元素
-  currentTokens.splice(dragIndex.value, 1);
-  currentTokens.splice(index, 0, draggedItem);
-
-  // 更新 store
-  tokenStore.gameTokens = currentTokens;
-
-  // 切换到手动排序模式，防止自动排序打乱顺序
-  sortConfig.value.field = "manual";
-  // 保存排序设置
-  localStorage.setItem("tokenSortConfig", JSON.stringify(sortConfig.value));
-
-  dragIndex.value = null;
-  message.success("Token 顺序已更新");
-};
+function reorder(sourceId, targetId) {
+  if (filtering.value) return;
+  const reordered = moveToken(sortedTokens.value, sourceId, targetId);
+  if (reordered === sortedTokens.value) return;
+  tokenStore.gameTokens = reordered;
+  toggleSort("manual");
+  message.success("账号顺序已更新");
+}
 
 // 编辑表单
 const editForm = reactive({
@@ -1067,26 +615,20 @@ const editForm = reactive({
 });
 
 const editRules = {
-  name: [{ required: true, message: "请输入Token名称", trigger: "blur" }],
-  token: [{ required: true, message: "请输入Token字符串", trigger: "blur" }],
+  name: [{ required: true, message: "请输入账号名称", trigger: "blur" }],
+  token: [{ required: true, message: "请输入 Token 字符串", trigger: "blur" }],
 };
 
 const bulkOptions = [
-  { label: "刷新所有Token", key: "refreshAll" },
-  { label: "更新token信息", key: "updateInfo" },
-  { label: "导出所有Token", key: "export" },
-  { label: "导入Token文件", key: "import" },
-  { label: "清理过期Token", key: "clean" },
+  { label: "刷新所有 Token", key: "refreshAll" },
+  { label: "更新账号信息", key: "updateInfo" },
+  { label: "导出所有 Token", key: "export" },
+  { label: "导入 Token 文件", key: "import" },
+  { label: "清理过期 Token", key: "clean" },
   { label: "断开所有连接", key: "disconnect" },
-  { label: "清除所有Token", key: "clear" },
+  { type: "divider" },
+  { label: "清除所有 Token", key: "clear" },
 ];
-
-/**
- * 手动打开Token管理卡片
- */
-const openshowImportForm = () => {
-  showImportForm.value = true;
-};
 
 // 刷新Token
 const refreshToken = async (token) => {
@@ -1189,7 +731,7 @@ const refreshToken = async (token) => {
     } else {
       dialog.info({
         title: "重新获取Token",
-        content: `Token "${token.name}" 是通过微信扫码登录导入的，没有配置自动刷新地址。
+        content: `Token "${token.name}" 没有配置自动刷新地址。
 
 请选择以下操作：
 1. 重新手动导入新的Token
@@ -1199,9 +741,6 @@ const refreshToken = async (token) => {
         onPositiveClick: () => {
           showImportForm.value = true;
           importMethod.value = "manual";
-          importForm.name = token.name;
-          importForm.server = token.server;
-          importForm.wsUrl = token.wsUrl;
         },
         onNegativeClick: () => {
           // 断开现有连接
@@ -1263,12 +802,6 @@ const upgradeTokenToPermanent = (token) => {
 };
 
 const selectToken = (token, forceReconnect = false) => {
-  // 如果有备注正在编辑，保存备注并取消编辑
-  if (editingRemark.value) {
-    saveCurrentRemark();
-    return;
-  }
-
   const connectionStatus = getConnectionStatus(token.id);
 
   if (connectionStatus === "disconnecting") {
@@ -1307,99 +840,6 @@ const getConnectionStatus = (tokenId) => {
   return tokenStore.getWebSocketStatus(tokenId);
 };
 
-const getConnectionStatusText = (tokenId) => {
-  const status = getConnectionStatus(tokenId);
-  if (
-    status === "connected" &&
-    !tokenStore.wsConnections[tokenId]?.authenticated
-  )
-    return "登录中...";
-  const statusMap = {
-    connected: "已连接",
-    connecting: "连接中...",
-    disconnected: "已断开",
-    error: "连接错误",
-    disconnecting: "断开中...",
-  };
-  return statusMap[status] || "未连接";
-};
-
-const getTokenStyle = (tokenId) => {
-  const status = getConnectionStatus(tokenId);
-  if (
-    status === "connected" &&
-    !tokenStore.wsConnections[tokenId]?.authenticated
-  )
-    return "warning";
-  const statusMap = {
-    connected: "success",
-    connecting: "warning",
-    disconnected: "danger",
-    error: "danger",
-    disconnecting: "warning",
-  };
-  return statusMap[status] || "danger";
-};
-
-const getServerTagType = (tokenId) => {
-  const status = getConnectionStatus(tokenId);
-  // 连接成功时服务器标签使用绿色，其他状态保持红色
-  return status === "connected" ? "success" : "error";
-};
-
-const getServerTagColor = (tokenId) => {
-  const status = getConnectionStatus(tokenId);
-  // 连接成功时服务器标签使用绿色，其他状态保持红色
-  return status === "connected" ? "green" : "red";
-};
-
-const getTokenActions = (token) => {
-  const actions = [
-    {
-      label: "编辑",
-      key: "edit",
-      icon: () => h(NIcon, null, { default: () => h(Create) }),
-    },
-    {
-      label: "复制Token",
-      key: "copy",
-      icon: () => h(NIcon, null, { default: () => h(Copy) }),
-    },
-    {
-      label: "下载 BIN",
-      key: "download-bin",
-      icon: () => h(NIcon, null, { default: () => h(DownloadOutline) }),
-    },
-  ];
-
-  // 根据Token类型添加刷新选项
-  if (token.importMethod === "url" && token.sourceUrl) {
-    actions.push({
-      label: "从URL刷新",
-      key: "refresh-url",
-      icon: () => h(NIcon, null, { default: () => h(SyncCircle) }),
-    });
-  } else {
-    actions.push({
-      label: "重新获取",
-      key: "refresh",
-      icon: () => h(NIcon, null, { default: () => h(Refresh) }),
-    });
-  }
-
-  actions.push(
-    { type: "divider" },
-    {
-      label: "删除",
-      key: "delete",
-      icon: () => h(NIcon, null, { default: () => h(TrashBin) }),
-      props: { style: { color: "#e74c3c" } },
-    },
-  );
-
-  return actions;
-};
-
 const handleTokenAction = async (key, token) => {
   switch (key) {
     case "edit":
@@ -1412,11 +852,7 @@ const handleTokenAction = async (key, token) => {
       downloadTokenBin(token);
       break;
     case "refresh":
-      // 重新获取Token
-      refreshToken(token);
-      break;
     case "refresh-url":
-      // URL获取的Token刷新
       refreshToken(token);
       break;
     case "delete":
@@ -1501,31 +937,9 @@ const downloadTokenBin = async (token) => {
   }
 };
 
-// 快速编辑备注功能
-const startEditRemark = (token) => {
-  editingRemark.value = token.id;
-  tempRemarks.value[token.id] = token.remark || "";
-};
-
-// 保存备注的通用函数
-const saveCurrentRemark = () => {
-  if (!editingRemark.value) return;
-
-  const editingTokenId = editingRemark.value;
-  const remark = tempRemarks.value[editingTokenId] || "";
-  tokenStore.updateToken(editingTokenId, {
-    remark,
-  });
-  editingRemark.value = null;
-  message.success("备注已保存");
-};
-
-const saveRemark = () => {
-  saveCurrentRemark();
-};
-
-const cancelEditRemark = () => {
-  editingRemark.value = null;
+const saveRemark = (id, remark) => {
+  if (tokenStore.updateToken(id, { remark })) message.success("备注已保存");
+  else message.error("账号已不存在，备注未保存");
 };
 
 const deleteToken = (token) => {
@@ -1696,85 +1110,13 @@ const importTokenFile = () => {
   input.click();
 };
 
-// Import a config file. Supports three formats, auto-detected:
-//  1. Full backup  (from BackupRestore page / Profile "数据导出")
-//  2. Batch-daily export  { version, tokens, scheduledTasks, ... }
-//  3. Plain token export  { tokens: [...] }
-const handleImportConfigFile = ({ file }) => {
-  if (importLocked.value) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    if (importLocked.value) return;
-    let data;
-    try {
-      data = JSON.parse(e.target.result);
-    } catch (error) {
-      message.error("配置文件解析失败，请确认文件未损坏");
-      return;
-    }
-
-    // 1. Full backup file -> let the user pick a restore mode.
-    if (!validateBackup(data)) {
-      dialog.warning({
-        title: "恢复配置",
-        content:
-          "检测到全量备份文件。覆盖模式会先清空当前浏览器的数据再写入备份；合并模式只补充本地不存在的条目。",
-        positiveText: "覆盖",
-        negativeText: "合并",
-        onPositiveClick: () => runFullBackupRestore(data, "replace"),
-        onNegativeClick: () => runFullBackupRestore(data, "merge"),
-      });
-      return;
-    }
-
-    // 2. Batch-daily "导出配置" format.
-    if (
-      data.version &&
-      Array.isArray(data.tokens) &&
-      Array.isArray(data.scheduledTasks)
-    ) {
-      importBatchConfig(data);
-      return;
-    }
-
-    // 3. Plain token export format.
-    if (Array.isArray(data.tokens)) {
-      const result = tokenStore.importTokens(data);
-      if (result.success) {
-        message.success(result.message);
-      } else {
-        message.error(result.message);
-      }
-      return;
-    }
-
-    message.error("无法识别的配置文件格式");
-  };
-  reader.readAsText(file.file);
-};
-
-// Restore a full backup; reload afterwards so all stores re-read fresh data.
-const runFullBackupRestore = async (data, mode) => {
-  if (importLocked.value) return;
-  restoringConfig.value = true;
-  try {
-    const result = await restoreFullBackup(data, mode);
-    const idbSummary = Object.entries(result.indexedDB)
-      .map(([name, count]) => `${name} ${count} 条`)
-      .join("，");
-    message.success(
-      `恢复完成：localStorage ${result.localStorageKeys} 项${
-        idbSummary ? `，IndexedDB ${idbSummary}` : ""
-      }。页面将刷新以生效`,
-    );
-    window.setTimeout(() => window.location.reload(), 800);
-  } catch (error) {
-    restoringConfig.value = false;
-    console.error("恢复失败:", error);
-    message.error(`恢复失败：${error.message}`);
-  }
-};
-
+function importAccountConfig(data) {
+  if (data.version && Array.isArray(data.scheduledTasks))
+    return importBatchConfig(data);
+  const result = tokenStore.importTokens(data);
+  if (result.success) message.success(result.message);
+  else message.error(result.message);
+}
 // Import a batch-daily config export: tokens, scheduled tasks, batch settings
 // and per-account daily settings. Existing entries are skipped (add-only).
 const importBatchConfig = (data) => {
@@ -2007,18 +1349,7 @@ const updateAllTokenInfo = async () => {
   });
 };
 
-const maskToken = (token) => {
-  if (!token) return "";
-  const len = token.length;
-  if (len <= 8) return token;
-  return `${token.substring(0, 4)}***${token.substring(len - 4)}`;
-};
-
-const formatTime = (timestamp) => {
-  return new Date(timestamp).toLocaleString("zh-CN");
-};
-
-const goToDashboard = () => {
+const goToBatchTasks = () => {
   router.push("/admin/batch-daily-tasks");
 };
 
@@ -2291,757 +1622,308 @@ onUnmounted(() => {
 });
 </script>
 
-<style scoped lang="scss">
-.token-login-error {
-  margin: 8px 0;
-  overflow-wrap: anywhere;
-}
+<style scoped>
 .token-import-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: var(--spacing-xl) 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  padding: 32px 24px 64px;
 }
-
-/* 深色主题下的页面背景 */
-[data-theme="dark"] .token-import-page {
-  background: linear-gradient(135deg, #0f172a 0%, #1f2937 100%);
-}
-
-.container {
-  max-width: 1200px;
+.account-container {
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 0 var(--spacing-lg);
 }
-
+.page-header,
+.page-title,
+nav,
+.header-actions,
+.toolbar,
+.selection,
+.view-tools,
+.sort,
+.view-switch,
+.view-switch button,
+.config-import-bar,
+.modal-actions,
+.token-import-modal h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .page-header {
-  text-align: center;
-  margin-bottom: var(--spacing-2xl);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 24px;
 }
-
-.header-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-md);
-  color: white;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+.page-title {
+  margin-right: auto;
 }
-
-.header-top {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  position: relative;
-  width: 100%;
-  justify-content: center;
+.page-title img {
+  border-radius: 12px;
 }
-
-.theme-toggle {
-  position: absolute;
-  right: 0;
-  background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+h1 {
+  font-size: 24px;
+  font-weight: 650;
 }
-
-.brand-logo {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--border-radius-medium);
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+.count {
+  display: inline-block;
+  border-radius: 8px;
+  padding: 2px 9px;
+  color: var(--primary-color);
+  background: var(--primary-color-light);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-
-.header-content h1 {
-  font-size: var(--font-size-3xl);
-  font-weight: var(--font-weight-bold);
-  margin: 0;
-  color: #ffffff;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+nav {
+  gap: 2px;
 }
-
 .header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-sm);
-  margin-top: var(--spacing-sm);
+  gap: 16px;
 }
-
-.config-import-bar {
+.rate-limit {
+  margin-bottom: 16px;
+}
+.account-search {
   display: flex;
+  gap: 8px 18px;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-md);
   flex-wrap: wrap;
-  padding: var(--spacing-sm) var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-  border: 1px dashed var(--border-light);
-  border-radius: var(--border-radius-medium);
-  background: var(--bg-tertiary);
-}
-
-.config-import-tip {
+  margin-bottom: 14px;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: 13px;
 }
-
-.header-content p {
-  font-size: var(--font-size-lg);
-  margin: 0;
-  color: rgba(255, 255, 255, 0.95);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+.account-search :deep(.n-input) {
+  max-width: 380px;
+  border-radius: 9px;
 }
-
-.import-section {
-  margin-bottom: var(--spacing-2xl);
-}
-
-.import-card {
-  background: var(--bg-primary);
-  border-radius: var(--border-radius-xl);
-  padding: var(--spacing-2xl);
-  box-shadow: var(--shadow-large);
-  max-width: 600px;
-  margin: 0 auto;
-}
-
-.card-header {
-  text-align: center;
-  margin-bottom: var(--spacing-xl);
-
-  h2 {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-sm);
-    color: var(--text-primary);
-    font-size: var(--font-size-xl);
-    margin-bottom: var(--spacing-sm);
-  }
-
-  p {
-    color: var(--text-secondary);
-    margin: 0 0 var(--spacing-md) 0;
-  }
-
-  .subtitle {
-    font-size: var(--font-size-md);
-    color: var(--text-tertiary);
-    margin: 0;
-    font-weight: var(--font-weight-normal);
-  }
-
-  .import-method-tabs {
-    margin-top: var(--spacing-md);
-    display: flex;
-    justify-content: center;
-  }
-}
-
-.form-tips {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.form-tip {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-sm);
-}
-
-.cors-tip {
-  color: var(--warning-color);
-  font-weight: var(--font-weight-medium);
-}
-
-.connection-actions {
-  display: flex;
-  gap: var(--spacing-xs);
-  align-items: center;
-}
-
-/* 深色主题强制覆盖（与全局 data-theme 保持一致） */
-[data-theme="dark"] .n-form-item-label,
-[data-theme="dark"] .n-form-item-label__text {
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .n-input__input,
-[data-theme="dark"] .n-input__textarea {
-  color: #ffffff !important;
-  background-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-[data-theme="dark"] .n-input__placeholder {
-  color: rgba(255, 255, 255, 0.5) !important;
-}
-
-[data-theme="dark"] .n-card {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .import-card {
-  background: rgba(45, 55, 72, 0.9) !important;
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .import-card h2 {
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .import-card .subtitle {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-
-[data-theme="dark"] .n-collapse-item__header {
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .n-collapse-item__content-wrapper {
-  background-color: transparent !important;
-}
-
-[data-theme="dark"] .n-radio-button {
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .n-radio-button--checked {
-  background-color: rgba(16, 185, 129, 0.8) !important;
-  color: #ffffff !important;
-}
-
-[data-theme="dark"] .form-tip {
-  color: rgba(255, 255, 255, 0.6) !important;
-}
-
-.optional-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--spacing-md);
-}
-
-.form-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  margin-top: var(--spacing-xl);
-}
-
-.tokens-section {
-  background: var(--bg-primary);
-  border-radius: var(--border-radius-xl);
-  padding: var(--spacing-xl);
-  box-shadow: var(--shadow-medium);
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - var(--spacing-2xl) * 4);
-}
-
-/* 深色主题下的列表区域背景 */
-[data-theme="dark"] .tokens-section {
-  background: rgba(45, 55, 72, 0.9);
-  color: #ffffff;
-}
-
-/* 深色主题下的固定头部 */
-[data-theme="dark"] .section-header {
-  background: rgba(45, 55, 72, 0.9);
-  border-bottom-color: rgba(255, 255, 255, 0.1);
-}
-
-.section-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--spacing-xl);
+.toolbar {
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: var(--bg-primary);
-  padding: var(--spacing-lg) 0;
-  margin: -var(--spacing-xl) -var(--spacing-xl) var(--spacing-md);
-  padding: var(--spacing-xl);
-  border-bottom: 1px solid var(--border-light);
-
-  h2 {
-    color: var(--text-primary);
-    font-size: var(--font-size-xl);
-    margin: 0;
-  }
-}
-
-.section-main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spacing-md);
-  min-width: 0;
-}
-
-.section-title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-}
-
-.sort-buttons {
-  flex-shrink: 0;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
+  z-index: 2;
+  justify-content: space-between;
   flex-wrap: wrap;
-  flex: 0 0 auto;
-  overflow: visible;
-  justify-content: flex-end;
+  padding: 14px 20px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-light);
+  border-radius: 12px 12px 0 0;
 }
-
-.multi-game-selection-count {
+.selection {
+  gap: 6px;
+}
+.sort,
+.view-switch {
+  height: 34px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--bg-secondary);
+}
+.sort select {
+  cursor: pointer;
+  height: 100%;
+  background: transparent;
+  color: var(--text-primary);
+  padding: 0 4px;
+  font-size: 14px;
+}
+.sort option {
+  background: var(--bg-primary);
+}
+.view-switch button {
+  height: 100%;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  white-space: nowrap;
+  font-size: 14px;
+  gap: 5px;
 }
-
-.multi-game-token-checkbox {
-  display: inline-flex;
-  align-items: center;
-  cursor: default;
+.view-switch button[aria-pressed="true"] {
+  background: var(--bg-primary);
+  color: var(--primary-color);
+  box-shadow: var(--shadow-light);
 }
-
+.view-switch :deep(.n-icon) {
+  font-size: 17px;
+}
+.chevron {
+  margin-inline-start: 5px;
+}
+.sort select:focus-visible,
+.view-switch button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+.tokens-list {
+  overflow: clip;
+  border: 1px solid var(--border-light);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+}
+.tokens-list > * + * {
+  border-top: 1px solid var(--border-light);
+}
 .tokens-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  gap: var(--spacing-lg);
-  overflow-y: auto;
-  padding-right: var(--spacing-sm);
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-medium) var(--bg-tertiary);
-  flex: 1;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: var(--bg-tertiary);
-    border-radius: 3px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-medium);
-    border-radius: 3px;
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--border-dark);
-  }
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
 }
-
-.token-card {
-  border: 2px solid var(--border-light);
-  border-radius: var(--border-radius-large);
-  padding: var(--spacing-lg);
-  cursor: pointer;
-  transition: all var(--transition-normal);
-
-  &:hover {
-    box-shadow: var(--shadow-medium);
-    transform: translateY(-2px);
-  }
-
-  &.active {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
-  }
-
-  &.connected {
-    border-left: 4px solid var(--success-color);
-  }
+.toolbar.rounded {
+  border-radius: 12px;
 }
-
-.tokens-list {
-  overflow-y: auto;
-  padding-right: var(--spacing-sm);
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-medium) var(--bg-tertiary);
-  flex: 1;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: var(--bg-tertiary);
-    border-radius: 3px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-medium);
-    border-radius: 3px;
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--border-dark);
-  }
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: var(--spacing-md);
-}
-
-.token-info {
-  flex: 1;
-}
-
-.token-name {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-  margin: 0 0 var(--spacing-xs) 0;
-}
-
-.token-meta {
-  display: flex;
-  gap: var(--spacing-sm);
-  flex-wrap: wrap;
-}
-
-.meta-item {
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--border-radius-small);
-}
-
-.card-body {
-  margin-bottom: var(--spacing-md);
-}
-
-.token-display {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
-  padding: var(--spacing-sm);
-  background: var(--bg-tertiary);
-  border-radius: var(--border-radius-medium);
-}
-
-.token-label {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}
-
-.token-value {
-  font-family: monospace;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  flex: 1;
-}
-
-.connection-status {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-md);
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-tertiary);
-
-  &.connected {
-    background: var(--success-color);
-  }
-
-  &.connecting {
-    background: var(--warning-color);
-  }
-
-  &.error {
-    background: var(--error-color);
-  }
-}
-
-.status-text {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-}
-
-.token-remark {
-  margin: var(--spacing-sm) 0;
-  padding: var(--spacing-sm);
-  background: var(--bg-tertiary);
-  border-radius: var(--border-radius-small);
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
-
-  &:hover {
-    background: var(--bg-secondary);
-  }
-}
-
-.token-remark-edit {
-  cursor: default;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-medium);
-
-  &:hover {
-    background: var(--bg-primary);
-  }
-}
-
-.remark-label {
-  font-weight: var(--font-weight-medium);
-  margin-right: var(--spacing-xs);
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
-.remark-value {
-  font-style: italic;
-  flex: 1;
-}
-
-.token-timestamps {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
-}
-
-.timestamp-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.timestamp-label {
-  font-size: var(--font-size-xs);
-  color: var(--text-tertiary);
-}
-
-.timestamp-value {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.card-footer {
-  border-top: 1px solid var(--border-light);
-  padding-top: var(--spacing-md);
-}
-
-/* 连接状态指示器样式 */
-.connection-indicator {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-left: var(--spacing-xs);
-  position: relative;
-
-  &.connected {
-    background-color: #10b981;
-    /* 绿色 - 已连接 */
-    animation: pulse-green 2s infinite;
-  }
-
-  &.connecting {
-    background-color: #f59e0b;
-    /* 黄色 - 连接中 */
-    animation: pulse-yellow 1s infinite;
-  }
-
-  &.disconnected {
-    background-color: #6b7280;
-    /* 灰色 - 已断开 */
-  }
-
-  &.error {
-    background-color: #ef4444;
-    /* 红色 - 连接错误 */
-    animation: pulse-red 1s infinite;
-  }
-}
-
-.connection-status {
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: 4px;
-
-  &.connected {
-    color: #10b981;
-    background-color: rgba(16, 185, 129, 0.1);
-  }
-
-  &.connecting {
-    color: #f59e0b;
-    background-color: rgba(245, 158, 11, 0.1);
-  }
-
-  &.disconnected {
-    color: #6b7280;
-    background-color: rgba(107, 114, 128, 0.1);
-  }
-
-  &.error {
-    color: #ef4444;
-    background-color: rgba(239, 68, 68, 0.1);
-  }
-}
-
-@keyframes pulse-green {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.5;
-  }
-}
-
-@keyframes pulse-yellow {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.3;
-  }
-}
-
-@keyframes pulse-red {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.6;
-  }
-}
-
 .empty-state {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 400px;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: clamp(32px, 10vw, 96px) 20px;
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
   background: var(--bg-primary);
-  border-radius: var(--border-radius-xl);
-  box-shadow: var(--shadow-medium);
+}
+h2 {
+  color: var(--text-primary);
+  font-size: 20px;
+}
+.empty-state p,
+.config-import-tip {
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
+:global(.token-import-modal .arco-modal) {
+  --color-bg-3: var(--bg-primary);
+  --color-text-1: var(--text-primary);
+  --color-text-2: var(--text-secondary);
+  --color-text-3: var(--text-secondary);
+  --color-neutral-3: var(--border-light);
+  border-radius: 14px;
+  background: var(--bg-primary);
+}
+:global(.token-import-modal .arco-modal-body) {
+  max-height: 76vh;
+  overflow-y: auto;
+}
+.import-method-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.config-import-bar {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+}
+.config-import-bar :deep(.n-upload) {
+  width: auto;
+}
 .modal-actions {
-  display: flex;
-  gap: var(--spacing-md);
   justify-content: flex-end;
 }
-
-@media (max-width: 768px) {
-  .container {
-    padding: 0 var(--spacing-md);
+@media (max-width: 820px) {
+  .token-import-page {
+    padding: 16px 12px 40px;
   }
-
-  .tokens-grid {
-    grid-template-columns: 1fr;
+  .page-header {
+    margin-bottom: 16px;
+    gap: 12px;
   }
-
-  .optional-fields {
-    grid-template-columns: 1fr;
+  .page-title,
+  .header-actions {
+    gap: 8px;
   }
-
-  .section-header {
-    flex-direction: column;
-    gap: var(--spacing-md);
-    align-items: stretch;
+  .page-title img {
+    width: 34px;
+    height: 34px;
   }
-
-  .section-main {
+  h1,
+  h2 {
+    font-size: 20px;
+  }
+  nav {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  nav :deep(.n-button) {
+    padding-inline: 6px;
+  }
+  .toolbar {
+    padding: 12px;
+  }
+  .import-method-tabs {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 706px) {
+  .toolbar {
+    position: static;
+  }
+  .view-tools,
+  .selection {
     width: 100%;
   }
-
-  .section-title-row {
-    flex-wrap: wrap;
+  .selection > :last-child {
+    margin-left: auto;
   }
-
-  .header-actions {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+  .view-tools {
+    justify-content: space-between;
+    gap: 4px;
   }
-
-  .token-timestamps {
-    flex-direction: column;
+  .view-switch span {
+    display: none;
   }
-
-  .storage-info {
-    flex-direction: column;
-    gap: var(--spacing-sm);
+  .view-switch button {
+    padding-inline: 8px;
+  }
+  .view-tools > :deep(.n-button) {
+    padding-inline: 8px;
   }
 }
-
-/* 存储信息样式 */
-.storage-info {
-  margin-top: var(--spacing-md);
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--border-light);
+@media (max-width: 460px) {
+  .import-method-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .config-import-bar {
+    padding: 8px;
+  }
+  .config-import-tip {
+    font-size: 12px;
+  }
 }
-
-.storage-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-sm);
+@media (max-width: 370px) {
+  .page-title img,
+  nav :deep(.n-button__icon),
+  .chevron {
+    display: none;
+  }
+  .page-header {
+    gap: 8px;
+  }
+  .view-switch button {
+    padding-inline: 6px;
+  }
+  .view-tools :deep(.n-button) {
+    padding-inline: 4px;
+  }
+  .selection :deep(.n-button) {
+    padding-inline: 6px;
+  }
+  .toolbar {
+    padding-inline: 8px;
+  }
 }
-
-.storage-label {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  font-weight: var(--font-weight-medium);
-  min-width: 70px;
-}
-
-.storage-upgrade {
-  margin-top: var(--spacing-xs);
-}
-
-:global([data-theme="dark"] .token-import-modal .arco-modal) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-}
-
-[data-theme="dark"] .token-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+@media (max-height: 480px) {
+  .toolbar {
+    position: static;
+  }
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/",
-  "path": "/TokenImport"
-}
-</route>

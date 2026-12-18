@@ -194,10 +194,3 @@ const handleUrlImport = async () => {
   gap: 12px;
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/url",
-  "path": "/TokenImport/url"
-}
-</route>

@@ -23,13 +23,13 @@
       </div>
     </div>
 
-    <!-- 反馈提示区域 -->
-    <div v-if="showFeedback" class="feedback-section" />
-
     <!-- 功能模块网格 -->
     <div class="features-grid-section">
       <div class="container">
-        <GameStatus />
+        <GameStatus
+          :account-id="accountId"
+          :tower-id="tokenStore.gameData?.roleInfo?.role?.tower?.id"
+        />
       </div>
     </div>
 
@@ -52,10 +52,6 @@
               <span>当前Token:</span>
               <span>{{ tokenStore.selectedToken.name }}</span>
             </div>
-            <div v-if="lastActivity" class="status-item">
-              <span>最后活动:</span>
-              <span>{{ lastActivity }}</span>
-            </div>
           </div>
         </div>
       </div>
@@ -66,44 +62,39 @@
 <script setup>
 import { CloudDone } from "@vicons/ionicons5";
 import { useMessage } from "naive-ui";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
+import GameStatus from "@/components/GameStatus.vue";
 import { useTokenStore } from "@/stores/tokenStore";
 
 const router = useRouter();
 const message = useMessage();
 const tokenStore = useTokenStore();
 
-// 响应式数据
-const showFeedback = ref(true);
-const lastActivity = ref(null);
+const accountId = computed(() => tokenStore.selectedToken?.id);
+const connection = computed(() =>
+  accountId.value ? tokenStore.wsConnections[accountId.value] : null,
+);
+const isConnected = computed(() => connection.value?.status === "connected");
+const connectionStatus = computed(() =>
+  isConnected.value ? "connected" : "disconnected",
+);
+const connectionClass = computed(() => `status-${connectionStatus.value}`);
+const connectionStatusText = computed(() =>
+  !accountId.value ? "未选择Token" : isConnected.value ? "已连接" : "未连接",
+);
 
-// 计算属性
-const connectionStatus = computed(() => {
-  if (!tokenStore.selectedToken) return "disconnected";
-  const status = tokenStore.getWebSocketStatus(tokenStore.selectedToken.id);
-  return status === "connected" ? "connected" : "disconnected";
+let pendingCheck;
+let disposed = false;
+function cancelPendingCheck() {
+  clearTimeout(pendingCheck);
+  pendingCheck = undefined;
+}
+watch(accountId, cancelPendingCheck, { flush: "sync" });
+onBeforeUnmount(() => {
+  disposed = true;
+  cancelPendingCheck();
 });
-
-const connectionStatusText = computed(() => {
-  if (!tokenStore.selectedToken) return "未选择Token";
-  const status = tokenStore.getWebSocketStatus(tokenStore.selectedToken.id);
-  return status === "connected" ? "已连接" : "未连接";
-});
-
-const connectionClass = computed(() => {
-  return connectionStatus.value === "connected"
-    ? "status-connected"
-    : "status-disconnected";
-});
-
-const isConnected = computed(() => {
-  return connectionStatus.value === "connected";
-});
-
-// 方法
-
-// 已移除 sendWebSocketMessage，使用 tokenStore.sendMessage 代替
 
 const connectWebSocket = () => {
   if (!tokenStore.selectedToken) {
@@ -116,12 +107,14 @@ const connectWebSocket = () => {
     const tokenId = tokenStore.selectedToken.id;
     const token = tokenStore.selectedToken.token;
 
-    // 使用 tokenStore 的 WebSocket 连接管理
+    cancelPendingCheck();
     tokenStore.createWebSocketConnection(tokenId, token);
     message.info("正在建立 WebSocket 连接...");
 
     // 等待连接建立
-    setTimeout(async () => {
+    pendingCheck = setTimeout(async () => {
+      pendingCheck = undefined;
+      if (disposed || accountId.value !== tokenId) return;
       const status = tokenStore.getWebSocketStatus(tokenId);
       if (status === "connected") {
         message.success("WebSocket 连接成功");
@@ -136,6 +129,7 @@ const connectWebSocket = () => {
 };
 
 const disconnectWebSocket = () => {
+  cancelPendingCheck();
   if (tokenStore.selectedToken) {
     const tokenId = tokenStore.selectedToken.id;
     tokenStore.closeWebSocketConnection(tokenId);
@@ -144,21 +138,29 @@ const disconnectWebSocket = () => {
 };
 
 const toggleConnection = () => {
-  if (connectionStatus.value === "connected") {
-    disconnectWebSocket();
-  } else {
-    connectWebSocket();
-  }
+  if (isConnected.value) disconnectWebSocket();
+  else connectWebSocket();
 };
 
-// handleWebSocketMessage 已移除，消息处理由 tokenStore 负责
+// 俱乐部信息供身份牌和俱乐部共用。连接已就绪时和首次连上时走同一路径。
+let legionAccount;
+function loadLegionOnce() {
+  if (
+    !isConnected.value ||
+    !accountId.value ||
+    legionAccount === accountId.value
+  )
+    return;
+  legionAccount = accountId.value;
+  tokenStore.sendMessage(accountId.value, "legion_getinfo");
+}
+watch([accountId, isConnected], loadLegionOnce);
 
 // 生命周期
 onMounted(() => {
-  // 检查是否需要连接 WebSocket
+  loadLegionOnce();
   if (tokenStore.selectedToken) {
-    const status = tokenStore.getWebSocketStatus(tokenStore.selectedToken.id);
-    if (status !== "connected") {
+    if (!isConnected.value) {
       connectWebSocket();
     } else {
       // 如果已连接，立即获取初始数据
@@ -169,34 +171,26 @@ onMounted(() => {
 
 // 监听当前选中 Token 的连接错误（如 token 过期）并给出明确提示
 watch(
-  () => {
-    if (!tokenStore.selectedToken)
-      return { status: "disconnected", lastError: null };
-    const conn = tokenStore.wsConnections[tokenStore.selectedToken.id];
-    return { status: conn?.status, lastError: conn?.lastError };
-  },
-  (cur) => {
-    if (!cur) return;
-    if (cur.status === "error" && cur.lastError) {
-      const err = String(cur.lastError.error || "").toLowerCase();
-      if (err.includes("token") && err.includes("expired")) {
-        const importMethod = tokenStore.selectedToken?.importMethod;
-        if (
-          importMethod === "url" ||
-          importMethod === "bin" ||
-          importMethod === "wxQrcode" ||
-          importMethod === "mobile" ||
-          importMethod === "wxForceLogout"
-        ) {
-          message.warning("Token已过期，正在尝试自动刷新...");
-          return;
-        }
-        message.error("当前 Token 已过期，请重新导入后再试");
-        router.push("/tokens");
-      }
+  [
+    accountId,
+    () => connection.value?.status,
+    () => connection.value?.lastError?.error,
+  ],
+  ([, status, error]) => {
+    if (status !== "error" || !error) return;
+    const reason = String(error).toLowerCase();
+    if (!reason.includes("token") || !reason.includes("expired")) return;
+    if (
+      ["url", "bin", "wxQrcode", "mobile", "wxForceLogout"].includes(
+        tokenStore.selectedToken?.importMethod,
+      )
+    ) {
+      message.warning("Token已过期，正在尝试自动刷新...");
+      return;
     }
+    message.error("当前 Token 已过期，请重新导入后再试");
+    router.push("/tokens");
   },
-  { deep: true },
 );
 
 // 初始化游戏数据
@@ -205,6 +199,7 @@ const initializeGameData = async () => {
 
   try {
     const tokenId = tokenStore.selectedToken.id;
+    const source = connection.value;
     // 获取初始化数据（静默）
     tokenStore.sendMessage(tokenId, "role_getroleinfo");
     tokenStore.sendMessage(tokenId, "tower_getinfo");
@@ -214,15 +209,17 @@ const initializeGameData = async () => {
       tokenId,
       "fight_startlevel",
     );
-    tokenStore.setBattleVersion(res?.battleData?.version);
+    if (
+      !disposed &&
+      tokenId === accountId.value &&
+      connection.value === source &&
+      isConnected.value
+    )
+      tokenStore.setBattleVersion(res?.battleData?.version);
   } catch (error) {
     // 静默处理初始化异常
   }
 };
-
-onUnmounted(() => {
-  // WebSocket 连接由 tokenStore 管理，不需要手动清理
-});
 </script>
 
 <style scoped lang="scss">
@@ -248,39 +245,6 @@ onUnmounted(() => {
   max-width: 1400px;
   margin: 0 auto;
   padding: 0 var(--spacing-lg);
-}
-
-@media (max-width: 768px) {
-  .container {
-    padding: 0 var(--spacing-md);
-  }
-
-  .page-header {
-    padding: var(--spacing-md) 0;
-    margin-bottom: var(--spacing-md);
-
-    .header-content {
-      flex-direction: column;
-      gap: var(--spacing-sm);
-      text-align: center;
-    }
-
-    .page-title {
-      font-size: var(--font-size-xl);
-    }
-  }
-
-  .features-grid-section {
-    padding: var(--spacing-md) 0;
-  }
-
-  .ws-status-section {
-    padding: 0 0 var(--spacing-lg) 0;
-  }
-
-  .ws-status-card {
-    padding: var(--spacing-md);
-  }
 }
 
 .header-content {
@@ -326,173 +290,9 @@ onUnmounted(() => {
   }
 }
 
-// 反馈提示区域
-.feedback-section {
-  padding: var(--spacing-md) 0;
-}
-
 // 功能模块网格
 .features-grid-section {
   padding: var(--spacing-xl) 0;
-}
-
-.features-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--spacing-lg);
-}
-
-.feature-card {
-  background: var(--bg-primary);
-  border-radius: var(--border-radius-xl);
-  padding: var(--spacing-lg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  transition: all var(--transition-normal);
-  border-left: 4px solid var(--primary-color);
-
-  &:hover {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-    transform: translateY(-2px);
-  }
-
-  // 不同功能的主题色
-  &.team-challenge {
-    border-left-color: #2080f0;
-  }
-
-  &.daily-tasks {
-    border-left-color: #f0a020;
-  }
-
-  &.salt-robot {
-    border-left-color: #18a058;
-  }
-
-  &.idle-time {
-    border-left-color: #d03050;
-  }
-
-  &.power-switch {
-    border-left-color: #7c3aed;
-  }
-
-  &.club-ranking {
-    border-left-color: #f59e0b;
-  }
-
-  &.club-checkin {
-    border-left-color: #10b981;
-  }
-
-  &.tower-challenge {
-    border-left-color: #6366f1;
-  }
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-lg);
-}
-
-.feature-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--border-radius-medium);
-  background: var(--primary-color-light);
-  color: var(--primary-color);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  :deep(svg) {
-    width: 24px;
-    height: 24px;
-  }
-}
-
-.feature-title {
-  flex: 1;
-
-  h3 {
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-semibold);
-    color: var(--text-primary);
-    margin: 0 0 var(--spacing-xs) 0;
-  }
-}
-
-.feature-subtitle {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.feature-badge,
-.feature-status {
-  flex-shrink: 0;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--border-radius-small);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-}
-
-.feature-status {
-  &.in-progress {
-    background: rgba(240, 160, 32, 0.1);
-    color: var(--warning-color);
-  }
-
-  &.completed {
-    background: rgba(24, 160, 88, 0.1);
-    color: var(--success-color);
-  }
-
-  &.waiting {
-    background: rgba(32, 128, 240, 0.1);
-    color: var(--info-color);
-  }
-}
-
-.card-content {
-  margin-bottom: var(--spacing-lg);
-}
-
-.progress-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-sm);
-
-  .stage-text {
-    font-weight: var(--font-weight-medium);
-    color: var(--text-primary);
-  }
-
-  .progress-text {
-    font-weight: var(--font-weight-medium);
-    color: var(--text-secondary);
-  }
-}
-
-.time-display {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--text-primary);
-  text-align: center;
-  margin-bottom: var(--spacing-sm);
-  font-family: "SF Mono", "Monaco", "Inconsolata", "Roboto Mono", monospace;
-}
-
-.task-description {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-}
-
-.card-actions {
-  margin-top: var(--spacing-lg);
 }
 
 // WebSocket状态区域
@@ -556,37 +356,36 @@ onUnmounted(() => {
 .status-disconnected {
   color: var(--error-color);
 }
-
-// 响应式设计
-@media (max-width: 1024px) {
-  .features-grid {
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  }
-}
-
 @media (max-width: 768px) {
   .container {
     padding: 0 var(--spacing-md);
   }
 
-  .header-content {
-    flex-direction: column;
-    gap: var(--spacing-md);
-    text-align: center;
+  .page-header {
+    padding: var(--spacing-md) 0;
+    margin-bottom: var(--spacing-md);
+
+    .header-content {
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      text-align: center;
+    }
+
+    .page-title {
+      font-size: var(--font-size-xl);
+    }
   }
 
-  .features-grid {
-    grid-template-columns: 1fr;
+  .features-grid-section {
+    padding: var(--spacing-md) 0;
   }
 
-  .feature-card {
+  .ws-status-section {
+    padding: 0 0 var(--spacing-lg) 0;
+  }
+
+  .ws-status-card {
     padding: var(--spacing-md);
-  }
-
-  .card-header {
-    flex-direction: column;
-    text-align: center;
-    gap: var(--spacing-sm);
   }
 }
 </style>

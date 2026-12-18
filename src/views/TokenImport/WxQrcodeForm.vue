@@ -899,10 +899,3 @@ onUnmounted(() => {
   margin-top: var(--spacing-xl);
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/wxqrcode",
-  "path": "/TokenImport/wxqrcode"
-}
-</route>

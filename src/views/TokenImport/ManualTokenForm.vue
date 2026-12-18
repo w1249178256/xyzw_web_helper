@@ -182,10 +182,3 @@ const handleImport = () => {
   color: #e67e22;
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/manual",
-  "path": "/TokenImport/manual"
-}
-</route>

@@ -2,132 +2,57 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vue from "@vitejs/plugin-vue";
+import UnoCSS from "unocss/vite";
+
+import AutoImport from "unplugin-auto-import/vite";
+import {
+  ArcoResolver,
+  NaiveUiResolver,
+} from "unplugin-vue-components/resolvers";
+import Components from "unplugin-vue-components/vite";
 import { defineConfig } from "vite";
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-async function safeImport(moduleName, humanName) {
-  try {
-    return await import(moduleName);
-  } catch (error) {
-    if (error?.code === "ERR_MODULE_NOT_FOUND") {
-      console.warn(
-        `[vite] Optional dependency "${moduleName}" (${humanName}) not found; continuing without it.`,
-      );
-      return null;
+export default defineConfig(async ({ command }) => {
+  const devPlugins = [];
+  if (command === "serve") {
+    for (const dependency of [
+      "@vitejs/plugin-basic-ssl",
+      "vite-plugin-vue-devtools",
+    ]) {
+      try {
+        const plugin = await import(dependency);
+        devPlugins.push(plugin.default());
+      } catch (error) {
+        if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+      }
     }
-    throw error;
   }
-}
-
-export default defineConfig(async () => {
-  let basicSsl;
-  try {
-    ({ default: basicSsl } = await import("@vitejs/plugin-basic-ssl"));
-  } catch (error) {
-    if (error?.code !== "ERR_MODULE_NOT_FOUND") {
-      throw error;
-    }
-    console.warn(
-      "[vite] '@vitejs/plugin-basic-ssl' not found, starting without HTTPS support.",
-    );
-  }
-
-  const routerModule = await safeImport(
-    "unplugin-vue-router/vite",
-    "file-based routing",
-  );
-  const autoImportModule = await safeImport(
-    "unplugin-auto-import/vite",
-    "auto-imports",
-  );
-  const componentsModule = await safeImport(
-    "unplugin-vue-components/vite",
-    "component auto-registration",
-  );
-  const componentsResolversModule = componentsModule
-    ? await safeImport(
-        "unplugin-vue-components/resolvers",
-        "component resolvers",
-      )
-    : null;
-  const unoCssModule = await safeImport("unocss/vite", "UnoCSS");
-  const vueDevToolsModule = await safeImport(
-    "vite-plugin-vue-devtools",
-    "Vue DevTools",
-  );
-  const vueI18nModule = await safeImport(
-    "@intlify/unplugin-vue-i18n/vite",
-    "Vue I18n pre-compiler",
-  );
-
-  const routerPlugin = routerModule?.default?.({
-    routesFolder: "src/views",
-    logs: true,
-    exclude: ["**/components/**", "**/test**.vue", "**/**Modal.vue"],
-    importMode: "async",
-    dts: "src/typed-router.d.ts",
-  });
-
-  const autoImportPlugin = autoImportModule?.default?.({
-    imports: ["vue", "vue-router", "vue-i18n"],
-    dts: "src/auto-imports.d.ts",
-  });
-
-  const { ArcoResolver } = componentsResolversModule ?? {};
-  const componentsPlugin = componentsModule?.default?.({
-    dirs: ["src/components"],
-    globsExclude: ["**/Private/**"],
-    resolvers: ArcoResolver
-      ? [
-          ArcoResolver({
-            importStyle: false,
-          }),
-        ]
-      : [],
-  });
-
-  const unoCssPlugin = unoCssModule?.default?.();
-  const vueDevToolsPlugin = vueDevToolsModule?.default?.();
-  const vueI18nPlugin = vueI18nModule?.default?.({
-    module: "vue-i18n",
-    include: path.resolve(__dirname, "./src/locales/**"),
-  });
-
-  const plugins = [
-    routerPlugin && { ...routerPlugin, enforce: "pre" },
-    vue(),
-    vueDevToolsPlugin,
-    basicSsl && basicSsl(),
-    unoCssPlugin,
-    autoImportPlugin,
-    componentsPlugin,
-    vueI18nPlugin,
-    {
-      name: "copy-worker",
-      closeBundle() {
-        try {
-          const src = path.resolve(__dirname, "worker.js");
-          // Cloudflare Pages Advanced Mode expects _worker.js
-          const dest = path.resolve(__dirname, "dist/_worker.js");
-          if (fs.existsSync(src)) {
-            if (!fs.existsSync(path.dirname(dest))) {
-              fs.mkdirSync(path.dirname(dest), { recursive: true });
-            }
-            fs.copyFileSync(src, dest);
-            console.log("\n[copy-worker] worker.js copied to dist/_worker.js");
-          } else {
-            console.warn(`\n[copy-worker] worker.js not found at ${src}`);
-          }
-        } catch (e) {
-          console.error("\n[copy-worker] Error copying worker.js:", e);
-        }
-      },
-    },
-  ].filter(Boolean);
-
   return {
-    plugins,
+    plugins: [
+      vue(),
+      ...devPlugins,
+      UnoCSS(),
+      AutoImport({
+        imports: ["vue", "vue-router"],
+        dts: "src/auto-imports.d.ts",
+      }),
+      Components({
+        dirs: ["src/components"],
+        globsExclude: ["**/Private/**"],
+        resolvers: [ArcoResolver({ importStyle: false }), NaiveUiResolver()],
+      }),
+      {
+        name: "copy-worker",
+        apply: "build",
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "_worker.js",
+            source: fs.readFileSync(path.resolve(__dirname, "worker.js")),
+          });
+        },
+      },
+    ],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "src"),
@@ -202,7 +127,6 @@ export default defineConfig(async () => {
       preprocessorOptions: {
         scss: {
           api: "modern",
-          additionalData: '@use "@/assets/styles/variables.scss" as vars;',
         },
       },
     },

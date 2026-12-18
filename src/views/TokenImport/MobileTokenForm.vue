@@ -581,10 +581,3 @@ onUnmounted(clearCooldown);
   gap: var(--spacing-md);
 }
 </style>
-
-<route lang="json">
-{
-  "name": "/TokenImport/mobile",
-  "path": "/TokenImport/mobile"
-}
-</route>

@@ -1,7 +1,7 @@
 <template>
   <div class="changelog-page">
     <div class="changelog-container">
-      <!-- 页面头部 -->
+      <router-link to="/">← 返回首页</router-link>
       <div class="page-header">
         <div class="header-content">
           <h1 class="page-title">
@@ -81,33 +81,18 @@
           </button>
         </div>
       </div>
-
-      <!-- 订阅更新 -->
-      <div class="subscribe-section">
-        <div class="subscribe-card">
-          <div class="subscribe-icon">🔔</div>
-          <div class="subscribe-content">
-            <h3 class="subscribe-title">订阅更新通知</h3>
-            <p class="subscribe-desc">第一时间获取系统更新信息</p>
-          </div>
-          <button class="subscribe-btn" @click="handleSubscribe">
-            {{ isSubscribed ? "已订阅" : "立即订阅" }}
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import ChangelogCard from "@/components/ChangelogCard.vue";
 import { useChangelogStore } from "@/stores/changelogStore";
 
 const changelogStore = useChangelogStore();
 
 const selectedType = ref("all");
-const isSubscribed = ref(false);
 
 const versionTypes = [
   { value: "all", label: "全部" },
@@ -141,28 +126,13 @@ const stats = computed(() => ({
     0,
   ),
 }));
-
-const handleSubscribe = () => {
-  isSubscribed.value = !isSubscribed.value;
-  if (isSubscribed.value) {
-    localStorage.setItem("changelog_subscribed", "true");
-    // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
-    alert("已成功订阅更新通知！");
-  } else {
-    localStorage.removeItem("changelog_subscribed");
-    // eslint-disable-next-line no-alert -- Preserve the existing native notification or confirmation flow.
-    alert("已取消订阅");
-  }
-};
-
-onMounted(() => {
-  isSubscribed.value = localStorage.getItem("changelog_subscribed") === "true";
-});
 </script>
 
 <style scoped>
 .changelog-page {
   min-height: 100vh;
+  --card-bg: var(--bg-primary);
+  --bg-color: var(--bg-secondary);
   background: var(--bg-color);
   padding: 40px 20px;
 }
@@ -333,59 +303,6 @@ onMounted(() => {
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
 }
 
-/* 订阅部分 */
-.subscribe-section {
-  margin-top: 40px;
-}
-
-.subscribe-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  padding: 32px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.3);
-}
-
-.subscribe-icon {
-  font-size: 48px;
-}
-
-.subscribe-content {
-  flex: 1;
-}
-
-.subscribe-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: white;
-  margin: 0 0 8px 0;
-}
-
-.subscribe-desc {
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.9);
-  margin: 0;
-}
-
-.subscribe-btn {
-  padding: 12px 32px;
-  background: white;
-  color: #667eea;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.subscribe-btn:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
 /* 过渡动画 */
 .changelog-fade-enter-active,
 .changelog-fade-leave-active {
@@ -402,27 +319,6 @@ onMounted(() => {
   transform: translateY(-20px);
 }
 
-/* CSS 变量 */
-:root {
-  --bg-color: #f3f4f6;
-  --card-bg: #ffffff;
-  --border-color: #e5e7eb;
-  --text-primary: #1f2937;
-  --text-secondary: #6b7280;
-  --primary-color: #667eea;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-color: #111827;
-    --card-bg: #1f2937;
-    --border-color: #374151;
-    --text-primary: #f9fafb;
-    --text-secondary: #d1d5db;
-    --primary-color: #818cf8;
-  }
-}
-
 /* 响应式设计 */
 @media (max-width: 768px) {
   .changelog-page {
@@ -435,12 +331,6 @@ onMounted(() => {
 
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  .subscribe-card {
-    flex-direction: column;
-    text-align: center;
-    padding: 24px;
   }
 
   .filter-buttons {

@@ -5,8 +5,13 @@ export function toggleTokenSelection(current, tokenId, checked) {
   return next;
 }
 
-export function selectAllTokenIds(tokens) {
-  return new Set(tokens.map((token) => token.id));
+export function selectAllTokenIds(tokens, current = [], checked = true) {
+  const next = new Set(current);
+  for (const { id } of tokens) {
+    if (checked) next.add(id);
+    else next.delete(id);
+  }
+  return next;
 }
 
 export function pruneTokenSelection(current, tokens) {
