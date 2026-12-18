@@ -36,11 +36,14 @@
             :disabled="state.isRunning"
             data-testid="box-type-select"
           />
-          <n-select
+          <n-input-number
             v-model:value="number"
-            :options="numberOptions"
             :disabled="state.isRunning"
-            data-testid="box-number-select"
+            :min="1"
+            :precision="0"
+            :show-button="false"
+            placeholder="输入开启数量"
+            data-testid="box-number-input"
           />
         </div>
       </div>
@@ -147,15 +150,11 @@ const typeOptions = [
   { label: "铂金宝箱", value: 2004 },
 ];
 
+/** 自定义开启数量（正整数，最多不超过当前所选宝箱的拥有数量） */
 const number = ref(10);
-const numberOptions = [
-  { label: "10", value: 10 },
-  { label: "100", value: 100 },
-  { label: "1000", value: 1000 },
-  { label: "2000", value: 2000 },
-  { label: "5000", value: 5000 },
-  { label: "10000", value: 10000 },
-];
+const selectedBoxCount = computed(
+  () => boxDataList.value.find((item) => item.itemId === type.value)?.count || 0,
+);
 
 const state = ref({
   isRunning: false,
@@ -183,10 +182,20 @@ const handleBoxHelper = async () => {
     return;
   }
 
-  const tokenId = tokenStore.selectedToken.id;
   const selectedType = type.value;
-  const selectedNumber = number.value;
+  const selectedNumber = Math.floor(Number(number.value));
+  const ownedCount = selectedBoxCount.value;
 
+  if (!Number.isFinite(selectedNumber) || selectedNumber < 1) {
+    message.warning("请输入大于 0 的整数数量");
+    return;
+  }
+  if (roleInfo.value && selectedNumber > ownedCount) {
+    message.warning(`库存不足：当前只有 ${ownedCount} 个，无法开启 ${selectedNumber} 个`);
+    return;
+  }
+
+  const tokenId = tokenStore.selectedToken.id;
   state.value.isRunning = true;
   message.info("宝箱开启中");
 
@@ -259,6 +268,11 @@ const handleBoxHelper = async () => {
     align-items: center;
     gap: 12px;
     margin-top: 12px;
+
+    > * {
+      flex: 1;
+      min-width: 0;
+    }
   }
 
   .total-points {

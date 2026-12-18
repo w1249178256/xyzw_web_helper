@@ -26,11 +26,14 @@
           </div>
         </div>
         <div class="selects">
-          <n-select
+          <n-input-number
             v-model:value="number"
-            :options="numberOptions"
             :disabled="state.isRunning"
-            data-testid="recruit-number-select"
+            :min="1"
+            :precision="0"
+            :show-button="false"
+            placeholder="输入招募数量"
+            data-testid="recruit-number-input"
           />
         </div>
       </div>
@@ -83,14 +86,9 @@ const dataList = computed(() => {
   ];
 });
 
+/** 自定义招募数量（正整数，最多不超过当前招募令数量） */
 const number = ref(10);
-const numberOptions = [
-  { label: "10", value: 10 },
-  { label: "50", value: 50 },
-  { label: "100", value: 100 },
-  { label: "200", value: 200 },
-  { label: "400", value: 400 },
-];
+const ownedRecruitCount = computed(() => dataList.value[0]?.count || 0);
 
 const state = ref({
   isRunning: false,
@@ -106,9 +104,19 @@ const handleHelper = async () => {
     return;
   }
 
-  const tokenId = tokenStore.selectedToken.id;
-  const selectedNumber = number.value;
+  const selectedNumber = Math.floor(Number(number.value));
+  const ownedCount = ownedRecruitCount.value;
 
+  if (!Number.isFinite(selectedNumber) || selectedNumber < 1) {
+    message.warning("请输入大于 0 的整数数量");
+    return;
+  }
+  if (roleInfo.value && selectedNumber > ownedCount) {
+    message.warning(`库存不足：当前只有 ${ownedCount} 个，无法招募 ${selectedNumber} 次`);
+    return;
+  }
+
+  const tokenId = tokenStore.selectedToken.id;
   state.value.isRunning = true;
   message.info("招募助手运行中");
 
@@ -181,6 +189,11 @@ const handleHelper = async () => {
     align-items: center;
     gap: 12px;
     margin-top: 12px;
+
+    > * {
+      flex: 1;
+      min-width: 0;
+    }
   }
 }
 </style>
