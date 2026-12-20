@@ -33,7 +33,9 @@ function goBack() {
   background: #101012;
 }
 
-/* 舞台：居中承载手机比例画面，内容全部限定在设备框内 */
+/**
+ * 舞台：居中承载手机比例画面，内容全部限定在设备框内。
+ */
 .game-stage {
   position: absolute;
   inset: 0;
@@ -44,7 +46,9 @@ function goBack() {
   box-sizing: border-box;
 }
 
-/* 手机比例设备框（9:16 竖屏），高度优先、宽度自适应，永不出界 */
+/**
+ * 手机比例设备框（9:16 竖屏）：高度优先、宽度自适应，永不出界。
+ */
 .game-device {
   height: min(calc(100vh - 32px), calc((100vw - 32px) * 16 / 9));
   aspect-ratio: 9 / 16;
@@ -62,7 +66,9 @@ function goBack() {
   border: none;
 }
 
-/* 返回按钮悬浮于舞台角落，不压游戏画面 */
+/**
+ * 返回按钮悬浮于舞台角落，不压游戏画面。
+ */
 .back-btn {
   position: absolute;
   top: 8px;
