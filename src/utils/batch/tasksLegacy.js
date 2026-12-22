@@ -2,6 +2,7 @@
  * 功法类任务
  * 包含: batchLegacyClaim, batchLegacyGiftSendEnhanced
  */
+import { legacyGiftSendCount } from "./legacyGiftLimit.js";
 
 /**
  * 创建功法类任务执行器
@@ -216,6 +217,37 @@ export function createTasksLegacy(deps) {
               break;
             }
             giftConfig.quantity = legacyFragmentCount;
+          }
+
+          // 获取当前可赠送全部残卷
+          const availableGiftCount = await legacyGiftSendCount(
+            tokenStore,
+            tokenId,
+            roleInfo?.role,
+            legacyFragmentCount,
+          );
+
+          if (availableGiftCount === 0) {
+            addLog({
+              time: new Date().toLocaleTimeString(),
+              message: `=== ${token.name} 今日可赠送数量已用完，跳过赠送 ===`,
+              type: "warning",
+            });
+            tokenStatus.value[tokenId] = "failed";
+            totalFailed++;
+            break;
+          }
+
+          if (
+            (giftConfig.giftAll || isScheduledTask) &&
+            availableGiftCount < giftConfig.quantity
+          ) {
+            addLog({
+              time: new Date().toLocaleTimeString(),
+              message: `=== ${token.name} 今日剩余可赠送上限为 ${availableGiftCount}，本次赠送数量已由 ${giftConfig.quantity} 调整为 ${availableGiftCount} ===`,
+              type: "warning",
+            });
+            giftConfig.quantity = availableGiftCount;
           }
 
           if (legacyFragmentCount < giftConfig.quantity) {

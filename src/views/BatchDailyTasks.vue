@@ -8,73 +8,119 @@
           class="page-header"
           style="
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
+            flex-direction: column;
+            align-items: stretch;
             gap: 12px;
           "
         >
           <div
             class="header-title-row"
-            style="display: flex; align-items: center; gap: 16px"
+            style="display: flex; align-items: center; gap: 16px; width: 100%"
           >
             <h2>批量日常任务</h2>
             <div
               class="header-info-bar"
               style="
                 display: flex;
-                align-items: center;
-                gap: 12px;
-                padding: 8px 12px;
+                flex: 1 1 100%;
+                flex-direction: column;
+                align-items: stretch;
+                flex-wrap: nowrap;
+                gap: 10px;
+                width: 100%;
+                padding: 10px 14px;
                 background-color: #f8f9fa;
                 border-radius: 8px;
                 border: 1px solid #e9ecef;
               "
             >
-              <div style="font-size: 14px; color: #495057">
-                共 {{ scheduledTasks.length }} 个定时任务
-              </div>
               <div
-                v-if="shortestCountdownTask"
-                style="font-size: 14px; font-weight: 500; color: #1677ff"
-              >
-                即将执行：{{ shortestCountdownTask.task.name }} ({{
-                  shortestCountdownTask.countdown.formatted
-                }})
-              </div>
-              <div v-else style="font-size: 14px; color: #6c757d">
-                暂无定时任务
-              </div>
-              <div class="header-info-buttons" style="display: flex; gap: 8px">
-                <n-button type="primary" size="small" @click="openTaskModal">
-                  新增定时任务
-                </n-button>
-                <n-button size="small" @click="showTasksModal = true">
-                  查看定时任务
-                </n-button>
-                <n-button size="small" @click="exportConfig">
-                  导出配置
-                </n-button>
-                <n-upload
-                  :show-file-list="false"
-                  accept=".json"
-                  :custom-request="importConfig"
-                >
-                  <n-button size="small">导入配置</n-button>
-                </n-upload>
-              </div>
-              <div
-                class="setting-item"
+                class="header-info-summary"
                 style="
-                  flex-direction: row;
-                  justify-content: space-between;
+                  display: flex;
+                  flex: 0 0 auto;
                   align-items: center;
+                  flex-wrap: nowrap;
+                  gap: 16px;
+                  min-width: 0;
+                  white-space: nowrap;
                 "
               >
-                <label class="setting-label">黑市采购清单配置</label>
-                <n-button size="small" @click="openBlackMarketPurchaseModal">
-                  点击配置
-                </n-button>
+                <div style="flex: 0 0 auto; font-size: 14px; color: #495057">
+                  共 {{ scheduledTasks.length }} 个定时任务
+                </div>
+                <div
+                  v-if="shortestCountdownTask"
+                  style="
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    font-size: 14px;
+                    font-weight: 500;
+                    color: #1677ff;
+                  "
+                >
+                  即将执行：{{ shortestCountdownTask.task.name }} ({{
+                    shortestCountdownTask.countdown.formatted
+                  }})
+                </div>
+                <div
+                  v-else
+                  style="flex: 0 0 auto; font-size: 14px; color: #6c757d"
+                >
+                  暂无定时任务
+                </div>
+              </div>
+              <div
+                class="header-info-actions"
+                style="
+                  display: flex;
+                  flex: 0 0 auto;
+                  align-items: center;
+                  justify-content: space-between;
+                  flex-wrap: nowrap;
+                  gap: 12px;
+                  width: 100%;
+                  white-space: nowrap;
+                "
+              >
+                <div
+                  class="header-info-buttons"
+                  style="display: flex; flex-wrap: nowrap; gap: 8px"
+                >
+                  <n-button type="primary" size="small" @click="openTaskModal">
+                    新增定时任务
+                  </n-button>
+                  <n-button size="small" @click="showTasksModal = true">
+                    查看定时任务
+                  </n-button>
+                  <n-button size="small" @click="exportConfig">
+                    导出配置
+                  </n-button>
+                  <n-upload
+                    :show-file-list="false"
+                    accept=".json"
+                    :custom-request="importConfig"
+                  >
+                    <n-button size="small">导入配置</n-button>
+                  </n-upload>
+                </div>
+                <div
+                  class="setting-item"
+                  style="
+                    flex-direction: row;
+                    justify-content: flex-end;
+                    align-items: center;
+                    gap: 8px;
+                    white-space: nowrap;
+                  "
+                >
+                  <label class="setting-label">黑市采购清单配置</label>
+                  <n-button size="small" @click="openBlackMarketPurchaseModal">
+                    点击配置
+                  </n-button>
+                </div>
               </div>
             </div>
           </div>
@@ -83,8 +129,10 @@
             style="
               display: flex;
               align-items: center;
+              flex-wrap: wrap;
               gap: 12px;
-              padding: 8px 12px;
+              width: 100%;
+              padding: 10px 14px;
               background-color: #f8f9fa;
               border-radius: 8px;
               border: 1px solid #e9ecef;
