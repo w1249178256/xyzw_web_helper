@@ -84,17 +84,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          run_install: false
-
-      - name: 安装 Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
+      # 先试合并：存在冲突时后续步骤全部跳过（交给 sync 作业转 PR），
+      # 因此 setup-node 的缓存步骤必须放在合并之后 —— 否则安装步骤被跳过，
+      # 缓存路径不存在，Post 阶段会报 "Path Validation Error" 把整个作业判成失败，
+      # 结果同步作业永远轮不到执行，冲突永远无人处理。
       - name: 试合并上游代码
         id: merge
         run: |
@@ -112,6 +105,19 @@ jobs:
             echo "merged=false" >> "$GITHUB_OUTPUT"
             echo "::warning::自动合并存在冲突，本次跳过验证；同步脚本将转为 PR 交人工处理。"
           fi
+
+      - name: 安装 pnpm
+        if: steps.merge.outputs.merged == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: 安装 Node.js
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
 
       - name: 安装依赖
         if: steps.merge.outputs.merged == 'true'
@@ -169,7 +175,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh label create auto-sync --color d93f0b --description "上游自动同步异常" 2>/dev/null || true
           BODY="自动同步工作流执行失败，请查看运行日志：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
 
           **本次未推送任何代码到 main**（验证在推送之前），线上保持上一个可用版本。
@@ -180,9 +185,28 @@ jobs:
           - 已取消：有新的同步任务启动，可忽略。
 
           处理完后，下次定时同步会自动重试。"
+
+          # 先写入本次运行摘要，保证无论 Issue 是否可用，告警信息都留在运行页上
+          {
+            echo "## ⚠️ 自动同步告警"
+            echo ""
+            echo "$BODY"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # 仓库关闭了 Issues 时 gh issue create 会直接报错，
+          # 进而把「失败告警」作业本身也标红、每 6 小时重复发告警邮件。
+          # 这里先探测 has_issues，未启用就只写摘要并正常退出（作业不再失败）。
+          HAS_ISSUES="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.has_issues' 2>/dev/null || echo false)"
+          if [ "$HAS_ISSUES" != "true" ]; then
+            echo "::warning::仓库未启用 Issues，跳过创建跟踪 Issue（告警已写入上方 Job Summary）。"
+            exit 0
+          fi
+
+          gh label create auto-sync --color d93f0b --description "上游自动同步异常" 2>/dev/null || true
           EXISTING="$(gh issue list --label auto-sync --state open --json number --jq '.[0].number' 2>/dev/null || true)"
           if [ -n "$EXISTING" ]; then
-            gh issue comment "$EXISTING" --body "$BODY"
+            gh issue comment "$EXISTING" --body "$BODY" || echo "::warning::写入跟踪 Issue 评论失败（不影响本次运行失败状态）"
           else
-            gh issue create --title "上游自动同步失败" --body "$BODY" --label auto-sync
+            gh issue create --title "上游自动同步失败" --body "$BODY" --label auto-sync \
+              || echo "::warning::创建跟踪 Issue 失败（告警已写入 Job Summary）"
           fi

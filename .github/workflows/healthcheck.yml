@@ -170,7 +170,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh label create healthcheck --color b60205 --description "线上巡检异常" 2>/dev/null || true
           BODY="线上巡检发现 **${{ steps.check.outputs.failed }}** 项致命失败、${{ steps.check.outputs.warned }} 项警告。
 
           - 站点：${{ env.SITE }}
@@ -184,11 +183,22 @@ jobs:
           4. 若「卡密接口」405 → 构建产物缺 `dist/_worker.js` 或其中没有 `/api/verify-key` 路由；
           5. 若首页/分片 404 → 部署未完成或产物缺失，去 Cloudflare Pages 看构建日志；
           6. 需要立即恢复 → Cloudflare 控制台 → 部署 → 选择上一个正常版本 → 回滚（秒级生效）。"
+          {
+            echo "## ⚠️ 线上巡检告警"
+            echo ""
+            echo "$BODY"
+          } >> "$GITHUB_STEP_SUMMARY"
+          HAS_ISSUES="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.has_issues' 2>/dev/null || echo false)"
+          if [ "$HAS_ISSUES" != "true" ]; then
+            echo "::warning::仓库未启用 Issues，跳过创建跟踪 Issue（告警已写入上方 Job Summary）。"
+            exit 0
+          fi
+          gh label create healthcheck --color b60205 --description "线上巡检异常" 2>/dev/null || true
           existing="$(gh issue list --label healthcheck --state open --json number --jq '.[0].number' 2>/dev/null || true)"
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$BODY"
+            gh issue comment "$existing" --body "$BODY" || echo "::warning::写入 Issue 评论失败"
           else
-            gh issue create --title "线上巡检异常：${{ steps.check.outputs.failed }} 项失败" --body "$BODY" --label healthcheck
+            gh issue create --title "线上巡检异常：${{ steps.check.outputs.failed }} 项失败" --body "$BODY" --label healthcheck || echo "::warning::创建 Issue 失败"
           fi
 
       - name: 恢复时关闭 Issue
