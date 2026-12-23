@@ -401,7 +401,9 @@ const handleUserAction = async (key) => {
   .nav-container {
     height: 52px;
   }
+}
 
+@media (max-width: 992px) {
   .nav-item span {
     display: none;
   }

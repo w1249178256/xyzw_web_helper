@@ -1,0 +1,6 @@
+/.build.lock
+/.work/
+/web/
+/proxies.cjs
+/node_modules/
+/release/

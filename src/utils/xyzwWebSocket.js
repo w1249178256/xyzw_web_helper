@@ -426,6 +426,9 @@ export function registerDefaultCommands(reg) {
 
     // 逐鹿盐山竞猜
     .register("apex_getroleinfo")
+    .register("apex_taskclaim")
+    .register("pkroom_getfightroominfo")
+    .register("pkroom_appoint")
     .register("apex_getguesslist", { scheduleId: 0, idx: 0 })
     .register("apex_guess", { teamId: "" })
     .register("apex_get64oppomap", { scheduleId: 0, groupId: 0 })
@@ -1192,6 +1195,10 @@ export class XyzwWebSocketClient {
       studyresp: "study_startgame",
       role_getroleinforesp: "role_getroleinfo",
       apex_getroleinforesp: "apex_getroleinfo",
+      apex_taskclaimresp: "apex_taskclaim",
+      pkroom_getfightroominforesp: "pkroom_getfightroominfo",
+      pkroom_appointresp: "pkroom_appoint",
+      store_goodslistresp: "store_goodslist",
       apex_getguesslistresp: "apex_getguesslist",
       apex_guessresp: "apex_guess",
       apex_get64oppomapresp: "apex_get64oppomap",

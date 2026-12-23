@@ -29,6 +29,9 @@
         width="52rem"
         :footer="false"
         :default-visible="!tokenStore.hasTokens"
+        :closable="!importLocked"
+        :mask-closable="!importLocked"
+        :esc-to-close="!importLocked"
       >
         <template #title>
           <h2>
@@ -44,6 +47,7 @@
             v-model:value="importMethod"
             class="import-method-tabs"
             size="small"
+            :disabled="importLocked"
           >
             <n-radio-button value="manual"> 手动输入 </n-radio-button>
             <n-radio-button value="url"> URL获取 </n-radio-button>
@@ -62,9 +66,10 @@
           <n-upload
             :show-file-list="false"
             accept=".json"
+            :disabled="importLocked"
             :custom-request="handleImportConfigFile"
           >
-            <n-button size="small" type="info" ghost>
+            <n-button :disabled="importLocked" size="small" type="info" ghost>
               <template #icon>
                 <NIcon>
                   <CloudUpload />
@@ -101,6 +106,8 @@
             v-if="importMethod === 'bin'"
           />
           <SingleBinTokenForm
+            :restoring="restoringConfig"
+            @lock="(locked) => (binBusy = locked)"
             @cancel="() => (showImportForm = false)"
             @ok="() => (showImportForm = false)"
             v-if="importMethod === 'singlebin'"
@@ -306,6 +313,14 @@
             </template>
 
             <template #default>
+              <NAlert
+                v-if="getLoginError(gameToken.id)"
+                type="error"
+                class="token-login-error"
+                @click.stop
+              >
+                {{ getLoginError(gameToken.id) }}
+              </NAlert>
               <div class="token-display">
                 <span class="token-label">Token:</span>
                 <code class="token-value">{{
@@ -669,6 +684,14 @@
                 </n-dropdown>
               </n-space>
             </n-space>
+            <NAlert
+              v-if="getLoginError(gameToken.id)"
+              type="error"
+              class="token-login-error"
+              @click.stop
+            >
+              {{ getLoginError(gameToken.id) }}
+            </NAlert>
           </n-card>
         </div>
       </div>
@@ -757,8 +780,17 @@ import {
 } from "@vicons/ionicons5";
 import lz4 from "lz4js";
 import { NAlert, NIcon, useDialog, useMessage } from "naive-ui";
-import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import {
+  computed,
+  h,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  toRaw,
+  watch,
+} from "vue";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
 import useIndexedDB from "@/hooks/useIndexedDB";
 
 import { $emit } from "@/stores/events/index.ts";
@@ -809,6 +841,9 @@ const rateLimitMessage = ref("");
 
 // 响应式数据
 const showImportForm = ref(false);
+const binBusy = ref(false);
+const restoringConfig = ref(false);
+const importLocked = computed(() => binBusy.value || restoringConfig.value);
 const isImporting = ref(false);
 const showEditModal = ref(false);
 
@@ -817,6 +852,47 @@ const editingToken = ref(null);
 const importMethod = ref("manual");
 const refreshingTokens = ref(new Set());
 const connectingTokens = ref(new Set());
+
+onBeforeRouteLeave(() => {
+  if (importLocked.value) {
+    message.warning("正在导入，请完成或停止后再离开");
+    return false;
+  }
+});
+
+const getLoginError = (tokenId) =>
+  tokenStore.wsConnections[tokenId]?.lastError?.error || "";
+
+watch(
+  () =>
+    tokenStore.gameTokens.map((token) => ({
+      id: token.id,
+      name: token.name,
+      status: tokenStore.wsConnections[token.id]?.status,
+      authenticated: tokenStore.wsConnections[token.id]?.authenticated,
+      error: tokenStore.wsConnections[token.id]?.lastError,
+    })),
+  (states, previous = []) => {
+    for (const state of states) {
+      const old = previous.find((item) => item.id === state.id);
+      if (state.error && state.error !== old?.error) {
+        connectingTokens.value.delete(state.id);
+        message.error(`${state.name}：${state.error.error}`, {
+          duration: 6000,
+        });
+      } else if (old?.status && !state.status) {
+        connectingTokens.value.delete(state.id);
+      } else if (state.authenticated && connectingTokens.value.has(state.id)) {
+        connectingTokens.value.delete(state.id);
+        message.success(`${state.name} 登录成功`);
+      }
+    }
+    for (const id of connectingTokens.value) {
+      if (!states.some((state) => state.id === id))
+        connectingTokens.value.delete(id);
+    }
+  },
+);
 // 从localStorage读取上次的视图模式，默认为列表视图
 const viewMode = ref(localStorage.getItem("tokenViewMode") || "list");
 const dragIndex = ref(null);
@@ -1193,57 +1269,36 @@ const selectToken = (token, forceReconnect = false) => {
     return;
   }
 
-  const isAlreadySelected = selectedTokenId.value === token.id;
   const connectionStatus = getConnectionStatus(token.id);
 
-  // 降噪日志已移除
-
-  // 如果已经选中且已连接，断开连接
+  if (connectionStatus === "disconnecting") {
+    message.info("正在断开连接，请稍候");
+    return;
+  }
   if (
-    isAlreadySelected &&
-    connectionStatus === "connected" &&
-    !forceReconnect
+    connectingTokens.value.has(token.id) ||
+    connectionStatus === "connecting"
   ) {
-    // 断开连接
-    tokenStore.closeWebSocketConnection(token.id);
-    message.success(`已断开 ${token.name} 的连接`);
+    message.info(`${token.name} 正在登录，请稍候`);
     return;
   }
 
-  // 如果未选中但已连接，断开连接
-  if (
-    !isAlreadySelected &&
-    connectionStatus === "connected" &&
-    !forceReconnect
-  ) {
+  // 已连接的账号再次点击时断开连接。
+  if (connectionStatus === "connected" && !forceReconnect) {
     // 断开连接
     tokenStore.closeWebSocketConnection(token.id);
     message.success(`已断开 ${token.name} 的连接`);
-    return;
-  }
-
-  // 如果已经选中但正在连接，也不执行操作
-  if (
-    isAlreadySelected &&
-    connectionStatus === "connecting" &&
-    !forceReconnect
-  ) {
-    message.info(`${token.name} 正在连接中...`);
     return;
   }
 
   // 选择token（带智能连接判断）
+  connectingTokens.value.add(token.id);
   const result = tokenStore.selectToken(token.id, forceReconnect);
 
   if (result) {
-    if (forceReconnect) {
-      message.success(`强制重连：${token.name}`);
-    } else if (isAlreadySelected) {
-      message.success(`重新连接：${token.name}`);
-    } else {
-      message.success(`已选择：${token.name}`);
-    }
+    message.info(`正在登录：${token.name}`);
   } else {
+    connectingTokens.value.delete(token.id);
     message.error(`选择Token失败：${token.name}`);
   }
 };
@@ -1254,6 +1309,11 @@ const getConnectionStatus = (tokenId) => {
 
 const getConnectionStatusText = (tokenId) => {
   const status = getConnectionStatus(tokenId);
+  if (
+    status === "connected" &&
+    !tokenStore.wsConnections[tokenId]?.authenticated
+  )
+    return "登录中...";
   const statusMap = {
     connected: "已连接",
     connecting: "连接中...",
@@ -1266,6 +1326,11 @@ const getConnectionStatusText = (tokenId) => {
 
 const getTokenStyle = (tokenId) => {
   const status = getConnectionStatus(tokenId);
+  if (
+    status === "connected" &&
+    !tokenStore.wsConnections[tokenId]?.authenticated
+  )
+    return "warning";
   const statusMap = {
     connected: "success",
     connecting: "warning",
@@ -1636,8 +1701,10 @@ const importTokenFile = () => {
 //  2. Batch-daily export  { version, tokens, scheduledTasks, ... }
 //  3. Plain token export  { tokens: [...] }
 const handleImportConfigFile = ({ file }) => {
+  if (importLocked.value) return;
   const reader = new FileReader();
   reader.onload = (e) => {
+    if (importLocked.value) return;
     let data;
     try {
       data = JSON.parse(e.target.result);
@@ -1688,6 +1755,8 @@ const handleImportConfigFile = ({ file }) => {
 
 // Restore a full backup; reload afterwards so all stores re-read fresh data.
 const runFullBackupRestore = async (data, mode) => {
+  if (importLocked.value) return;
+  restoringConfig.value = true;
   try {
     const result = await restoreFullBackup(data, mode);
     const idbSummary = Object.entries(result.indexedDB)
@@ -1700,6 +1769,7 @@ const runFullBackupRestore = async (data, mode) => {
     );
     window.setTimeout(() => window.location.reload(), 800);
   } catch (error) {
+    restoringConfig.value = false;
     console.error("恢复失败:", error);
     message.error(`恢复失败：${error.message}`);
   }
@@ -1786,6 +1856,7 @@ const cleanExpiredTokens = async () => {
 };
 
 const disconnectAll = () => {
+  connectingTokens.value.clear();
   tokenStore.gameTokens.forEach((token) => {
     tokenStore.closeWebSocketConnection(token.id);
   });
@@ -1805,6 +1876,66 @@ const clearAllTokens = () => {
   });
 };
 
+// A temporary connection belongs to this update only until another client replaces it.
+const refreshAccountInfo = async (token) => {
+  const id = token.id;
+  const existing = tokenStore.wsConnections[id];
+  if (existing?.authenticated) {
+    const data = await tokenStore.sendMessageWithPromise(
+      id,
+      "role_getroleinfo",
+      {},
+      15000,
+    );
+    if (!data?.role || tokenStore.wsConnections[id] !== existing)
+      throw new Error("未获取到当前角色信息");
+    return;
+  }
+  if (["connecting", "connected", "disconnecting"].includes(existing?.status))
+    throw new Error("该账号正在连接或断开");
+  const client = await tokenStore.createWebSocketConnection(
+    id,
+    token.token,
+    token.wsUrl,
+  );
+  const connection = tokenStore.wsConnections[id];
+  if (!client || !connection || toRaw(connection.client) !== client)
+    throw new Error("无法连接");
+  try {
+    await new Promise((resolve, reject) => {
+      const check = () => {
+        if (
+          tokenStore.wsConnections[id] !== connection ||
+          connection.status === "disconnecting" ||
+          connection.lastError
+        ) {
+          reject(new Error(connection.lastError?.error || "连接已取消"));
+        } else if (connection.authenticated) resolve();
+        else return;
+        stop();
+        clearTimeout(timer);
+      };
+      const stop = watch(
+        () => [
+          tokenStore.wsConnections[id],
+          connection.authenticated,
+          connection.status,
+          connection.lastError,
+        ],
+        check,
+      );
+      const timer = setTimeout(() => {
+        stop();
+        reject(new Error("获取角色信息超时"));
+      }, 21000);
+      check();
+    });
+  } finally {
+    if (tokenStore.wsConnections[id] === connection && connection.authenticated)
+      await tokenStore.closeWebSocketConnection(id);
+  }
+};
+
 // 一键连接更新所有token信息
 const updateAllTokenInfo = async () => {
   if (tokenStore.gameTokens.length === 0) {
@@ -1815,7 +1946,7 @@ const updateAllTokenInfo = async () => {
   dialog.warning({
     title: "更新所有Token信息",
     content:
-      "此操作将逐个连接所有Token，获取最新的角色名称和服务器信息，完成后自动断开连接。\n\n预计耗时：约3-5秒/个Token",
+      "逐个获取角色信息，仅断开本次新建的连接。正在连接或断开的账号将跳过。",
     positiveText: "开始更新",
     negativeText: "取消",
     onPositiveClick: async () => {
@@ -1840,14 +1971,7 @@ const updateAllTokenInfo = async () => {
           loadingMessage.content = `正在更新Token信息 (${i + 1}/${totalTokens}): ${token.name}`;
 
           try {
-            // 连接token获取角色信息
-            await tokenStore.selectToken(token.id);
-
-            // 等待1秒确保角色信息已获取（可根据实际情况调整）
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-
-            // 断开连接
-            tokenStore.closeWebSocketConnection(token.id);
+            await refreshAccountInfo(token);
 
             successCount++;
             message.success(`Token "${token.name}" 信息更新成功`);
@@ -2034,7 +2158,10 @@ const openGame = async () => {
 // 开始任务管理 - 直接跳转到控制台
 const startTaskManagement = (token) => {
   // 选择token
-  tokenStore.selectToken(token.id);
+  if (!tokenStore.selectToken(token.id)) {
+    message.error("无法选择该账号，请检查账号状态");
+    return;
+  }
   // 直接跳转到控制台，不等待连接
   message.success(`正在进入 ${token.name} 的控制台`);
   router.push("/admin/dashboard");
@@ -2105,7 +2232,11 @@ const handleUrlParams = async () => {
 
         // 如果auto=true，自动选择并跳转到控制台
         if (props.auto && tokenResult.token) {
-          tokenStore.selectToken(tokenResult.token.id);
+          if (!tokenStore.selectToken(tokenResult.token.id)) {
+            message.error("无法选择该账号，请检查账号状态");
+            router.replace("/tokens");
+            return;
+          }
           message.success("正在跳转到控制台...");
           setTimeout(() => {
             router.push("/admin/dashboard");
@@ -2133,7 +2264,8 @@ watch(() => [props.token, props.api], handleUrlParams, { immediate: false });
 
 // 限流等待事件处理
 const handleRateLimitWaiting = (data) => {
-  rateLimitWaiting.value = true;
+  rateLimitWaiting.value = data.waitSeconds > 0;
+  if (!rateLimitWaiting.value) return;
   rateLimitMessage.value = `Token刷新限流等待中，预计等待 ${data.waitSeconds} 秒（队列: ${data.queueSize}）`;
 };
 
@@ -2160,6 +2292,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+.token-login-error {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
 .token-import-page {
   min-height: 100vh;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
